@@ -9,7 +9,7 @@ load_dotenv(ROOT / ".env")
 DEFAULT_MODELS = {
     # Check each provider's docs for current model names; override with BROFESSOR_MODEL.
     "openai": "gpt-4.1-mini",
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.5-flash-lite",
     "replay": "replay",
 }
 

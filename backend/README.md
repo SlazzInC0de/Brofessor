@@ -19,7 +19,7 @@ Without a key, `BROFESSOR_PROVIDER=replay` plays back a recorded lesson (`tests/
 ## Providers
 | `BROFESSOR_PROVIDER` | Key | Default model |
 |---|---|---|
-| `gemini` | `GEMINI_API_KEY` | gemini-2.5-flash |
+| `gemini` | `GEMINI_API_KEY` | gemini-3.5-flash-lite |
 | `openai` | `OPENAI_API_KEY` (+ `OPENAI_BASE_URL` for any OpenAI-compatible host: Groq, OpenRouter, Ollama…) | gpt-4.1-mini |
 | `replay` | none | recorded responses |
 

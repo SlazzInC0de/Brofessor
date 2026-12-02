@@ -68,7 +68,7 @@ uvicorn app.main:app --port 8000
 # 2. frontend (player)
 cd frontend && npm install && npm run dev     # http://localhost:3000
 ```
-Type any topic on the home page, or drop your slides / notes (PDF, PPTX, TXT, MD) on it. For a file, Brofessor shows what it understood first: a Teaching Profile, the topics with their pages and the figures it can redraw; pick one and the class is taught from your material, with its figures traced onto the board. Use a vision-capable model (e.g. Gemini 2.5 Flash) for figure redraw.
+Type any topic on the home page, or drop your slides / notes (PDF, PPTX, TXT, MD) on it. For a file, Brofessor shows what it understood first: a Teaching Profile, the topics with their pages and the figures it can redraw; pick one and the class is taught from your material, with its figures traced onto the board. Use a vision-capable model (e.g. Gemini 3.5 Flash-Lite) for figure redraw.
 
 The lesson is planned, written step by step by the LLM, validated, and streamed into the player while it plays. Four hand-written sample lessons work without the backend. Lesson format: `docs/dsl.md`. Backend details: `backend/README.md`.
 
