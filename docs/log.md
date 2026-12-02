@@ -37,3 +37,8 @@ Format: three lines a day. Done / Blocked on / Next.
 - Done: Phase 5 (D-021). Upload PDF / PPTX / TXT / MD, per-page extraction with figures (raster + vector areas), analyzer -> Teaching Profile + topics, vision naming + automatic figure tracing (GrabCut per part, labels inpainted), material-grounded planner and step writer, `traced_figure` / `figure_part` open to the model with validation, home page upload + profile card (topic, level, language, figures found). 25 backend tests; e2e verified in the browser with a scripted model (upload -> profile -> lesson with the traced cell figure on the board).
 - Blocked on: real numbers need a vision-capable key run locally (Gemini 2.5 Flash works for both text and vision).
 - Next: try 5 real course PDFs/PPTs, check figure part boxes and tracing quality, then Phase 6 (doubt chat).
+
+## Day 7 (3 Dec 2026)
+- First real run on the laptop: Gemini 2.5 Flash is closed to new keys (default is now gemini-3.5-flash-lite) and the free tier's 15 requests/min crashed a lesson mid-way (now: limiter + retryDelay, D-021 follow-up).
+- Done: D-022, voice menu (Edge, Gemini TTS, ElevenLabs, Sarvam) with server fallback to Edge; fixed narration dropping to the browser voice mid-lesson.
+- Next: real PDFs with the new limits; compare voices for Hinglish.

@@ -167,4 +167,10 @@ Every significant technical decision goes here: what was chosen, what the option
 - **Degrade, don't fail:** no vision model -> no figures (lesson still uses templates); a figure that traces badly is dropped; a provider error in analysis -> fallback outline.
 - Not yet: scanned PDFs (OCR), images as uploads, SAM for harder figures (docs/research/figure-understanding.md, Level 1 step 3).
 
-## D-022: (next decision)
+## D-022: More narration voices, picked in the player
+- **Voice menu in the lesson header**, per class language, remembered in the browser. The server lists Edge voices always (Indian English, Hindi, and the Multilingual Ava / Andrew that read Devanagari + English in one voice), plus **Gemini TTS** (uses the same GEMINI_API_KEY), **ElevenLabs** (word timings from its character alignment) and **Sarvam** once their keys are set.
+- Voice ids are `provider:voice`; the API only accepts ids from its own catalog. Audio stays cached per voice.
+- **A premium voice that fails (quota, key, network) falls back to the free Edge voice on the server**, so the class keeps a neural voice instead of dropping to the robotic browser voice. Gemini TTS has its own small per-minute limiter.
+- **Bug fixed: voice stopping mid-lesson.** Steps of a lesson still being generated were not findable for /api/tts (404), and one failed request switched the whole lesson to the browser voice. Live steps are now served, and the player only gives up on the server after 3 failures in a row.
+
+## D-023: (next decision)

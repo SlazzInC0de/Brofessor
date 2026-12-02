@@ -123,6 +123,7 @@ export class Player {
   /** Use the API's neural voice (with word timings) when the server offers it. */
   setTtsApi(base: string | null) { this.narrator.api = base; }
   setVoice(on: boolean) { this.narrator.voiceOn = on; if (!on) this.narrator.stop(); }
+  setVoiceId(id: string) { this.narrator.setVoiceId(id); }
   showPage(i: number) {
     this.board.showPage(i);
     if (i !== this.board.cur && !this.board.clock.paused && !this.state.done) { this.board.clock.paused = true; this.narrator.pause(); this.emit({ paused: true }); }

@@ -6,6 +6,7 @@ import { Lesson, Step, type LessonT } from '@/dsl/schema';
 import { API_URL } from '@/lib/api';
 import { Player, type PlayerState } from '@/board/engine/player';
 import * as I from './Icons';
+import { VoicePicker } from './VoicePicker';
 
 const SPEEDS = [0.9, 1, 1.25, 1.5, 2];
 const PACE: Record<string, number> = { Basics: 0.9, Standard: 1, 'Quick revision': 1.25 };
@@ -32,6 +33,7 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   const [genState, setGenState] = useState<'idle' | 'planning' | 'writing' | 'done'>('idle');
   const pending = useRef<LessonT['steps']>([]);
   const lessonRef = useRef<LessonT | null>(null);
+  const voiceId = useRef('');                                    // chosen in the voice menu, applied to every new player
 
   // load + validate the lesson (sample file, cached generated lesson, or a live generation stream)
   useEffect(() => {
@@ -81,6 +83,7 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
     const p = new Player(svgRef.current, { ...lesson, steps: [...lesson.steps] });
     if (plan) { p.setExpected(plan.length); pending.current.forEach(st => p.addStep(st)); pending.current = []; }
     playerRef.current = p;
+    p.setVoiceId(voiceId.current);
     setLang(p.lang);
     if (langIn) { p.setLang(langIn); setLang(langIn); }
     if (levelIn) setLevel(levelIn);
@@ -130,6 +133,7 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
           </>}
           <button className="icon-btn toggle" aria-pressed={cc} title="Captions" aria-label="Captions" onClick={() => setCc(!cc)}><I.CC /></button>
           <button className="icon-btn toggle hide-sm" aria-pressed={transcript} title="Transcript" aria-label="Transcript" onClick={() => setTranscript(!transcript)}><I.Lines /></button>
+          {lesson && <VoicePicker lang={lang} onPick={v => { voiceId.current = v; playerRef.current?.setVoiceId(v); }} />}
           <button className="icon-btn" title="Voice" aria-label={voice ? 'Mute voice' : 'Unmute voice'} onClick={() => { setVoice(!voice); p?.setVoice(!voice); }}><I.Speaker muted={!voice} /></button>
         </div>
       </header>

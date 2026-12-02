@@ -7,7 +7,8 @@ Brofessor API.
   POST /api/materials                 upload a PDF / PPTX / TXT / MD -> Teaching Profile, topics, traced figures (Phase 5)
   GET  /api/materials/{id}            the analysis of an uploaded material
   GET  /api/materials/{id}/figures/{fig}.json|.png   traced strokes for the board | the original figure
-  GET  /api/tts/{lesson}/{lang}/{step}        narration audio for a step: {url, words, duration_ms} (made once, cached)
+  GET  /api/tts/{lesson}/{lang}/{step}[?voice=]  narration audio for a step: {url, words, duration_ms} (made once, cached)
+  GET  /api/voices?lang=                     voices the player can offer (Edge always; Gemini / ElevenLabs / Sarvam with a key)
   GET  /api/audio/{lesson}/{lang}/{file}      the cached audio file
 Run: uvicorn app.main:app --reload --port 8000
 """
@@ -45,27 +46,43 @@ def health():
     return {"ok": True, "provider": config.PROVIDER, "model": config.MODEL, "tts": t.name if t else None}
 
 
+LIVE: dict[str, dict] = {}     # lessons still being generated: their steps can be voiced before the lesson is stored
+
+
 def _find_lesson(lid: str) -> dict | None:
-    """A generated lesson from the cache, or one of the hand-written samples shipped with the frontend."""
+    """A generated lesson from the cache, one being generated right now, or a hand-written sample."""
     if not tts.SAFE.match(lid): return None
+    if lid in LIVE: return LIVE[lid]
     lesson = store.get(lid)
     if lesson: return lesson
     p = config.SAMPLES_DIR / f"{lid}.json"
     return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
 
 
+@app.get("/api/voices")
+def list_voices(lang: Literal["english", "hinglish"] = "english"):
+    return {"voices": tts.voices(lang) if tts.make_tts() else []}
+
+
 @app.get("/api/tts/{lid}/{lang}/{sid}")
-async def step_audio(lid: str, lang: Literal["english", "hinglish"], sid: str):
-    provider = tts.make_tts()
-    if not provider: raise HTTPException(404, "Narration audio is turned off on this server")
+async def step_audio(lid: str, lang: Literal["english", "hinglish"], sid: str, voice: str = Query("", max_length=80)):
+    default = tts.make_tts()
+    if not default: raise HTTPException(404, "Narration audio is turned off on this server")
+    if voice and not tts.valid_voice(voice, lang): raise HTTPException(400, "Unknown voice")
+    provider = tts.make_tts(voice) if voice else default
     lesson = _find_lesson(lid)
     step = next((s for s in (lesson or {}).get("steps", []) if s.get("id") == sid), None)
     if not step: raise HTTPException(404, "Step not found")
+    fallback = False
     try:
         meta = await tts.synthesize(lid, lang, step, provider)
     except tts.TTSError as e:
-        raise HTTPException(502, str(e))
-    return {"url": f"/api/audio/{meta['file']}", "words": meta["words"], "duration_ms": meta["duration_ms"], "voice": meta.get("voice")}
+        if provider.name == "edge": raise HTTPException(502, str(e))
+        # a premium voice failed (quota, key, network): keep the class going with the free voice
+        try: meta = await tts.synthesize(lid, lang, step, tts.make_tts("edge")); fallback = True
+        except tts.TTSError: raise HTTPException(502, str(e))
+    return {"url": f"/api/audio/{meta['file']}", "words": meta["words"], "duration_ms": meta["duration_ms"],
+            "voice": meta.get("voice"), "fallback": fallback}
 
 
 @app.get("/api/audio/{lid}/{lang}/{name}")
@@ -198,6 +215,8 @@ async def generate(request: Request,
             except Exception: pass                               # the player falls back to the browser voice
 
     async def emit(event, data):
+        if event == "plan": LIVE[lid] = {"id": lid, "steps": []}
+        if event == "step": LIVE.setdefault(lid, {"id": lid, "steps": []})["steps"].append(data["step"])
         await queue.put((event, data))
         if event == "step" and voice: asyncio.create_task(prefetch(data["step"]))
 
@@ -214,6 +233,8 @@ async def generate(request: Request,
             await queue.put(("error", {"message": str(e)}))
         except Exception as e:                                   # never leak a stack trace to the client
             await queue.put(("error", {"message": f"Generation failed: {type(e).__name__}"}))
+        finally:
+            LIVE.pop(lid, None)
         await queue.put(None)
 
     task = asyncio.create_task(run())

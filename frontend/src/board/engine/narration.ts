@@ -23,6 +23,9 @@ export class Narrator {
   voiceOn = true;
   /** Base URL of the Brofessor API when it can make narration audio; null = browser voice only. */
   api: string | null = null;
+  /** Voice chosen in the voice menu ("edge:hi-IN-MadhurNeural", "gemini:Kore"...); '' = server default. */
+  private voiceId = '';
+  private fails: Record<string, number> = {};
   private audio: HTMLAudioElement | null = null;
   private resolveCur: (() => void) | null = null;
   private noAudio: Record<string, boolean> = {};
@@ -48,16 +51,31 @@ export class Narrator {
   setRate(r: number) { this.rate = r; if (this.audio) this.audio.playbackRate = r; }
   get audioFrac() { return this.audio && this.audio.duration ? this.audio.currentTime / this.audio.duration : null; }
 
+  /** Switch voice: cached infos/audio belong to the old voice, and a voice that failed before gets a fresh chance. */
+  setVoiceId(v: string) {
+    if (v === this.voiceId) return;
+    this.voiceId = v; this.infos.clear(); this.preloaded.clear(); this.apiDead = {}; this.fails = {};
+  }
+
   private info(key: string, lang: Lang): Promise<Info | null> {
-    const id = `${lang}/${key}`;
+    const id = `${lang}/${this.voiceId}/${key}`;
     if (!this.api || this.apiDead[lang]) return Promise.resolve(null);
     let p = this.infos.get(id);
     if (!p) {
-      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 20000);
-      p = fetch(`${this.api}/api/tts/${encodeURIComponent(this.lessonId)}/${lang}/${encodeURIComponent(key)}`, { signal: ctl.signal })
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 45000);
+      const q = this.voiceId ? `?voice=${encodeURIComponent(this.voiceId)}` : '';
+      p = fetch(`${this.api}/api/tts/${encodeURIComponent(this.lessonId)}/${lang}/${encodeURIComponent(key)}${q}`, { signal: ctl.signal })
         .then(r => (r.ok ? r.json() as Promise<Info> : null))
         .catch(() => null)
-        .then(j => { clearTimeout(timer); if (!j) { this.infos.delete(id); } return j; });
+        .then(j => {
+          clearTimeout(timer);
+          if (!j) {
+            this.infos.delete(id);
+            // one slow or failed step is not a dead server: only give up on it after 3 failures in a row
+            if ((this.fails[lang] = (this.fails[lang] ?? 0) + 1) >= 3) this.apiDead[lang] = true;
+          } else this.fails[lang] = 0;
+          return j;
+        });
       this.infos.set(id, p);
     }
     return p;
@@ -124,9 +142,9 @@ export class Narrator {
       if (!this.api || this.apiDead[lang]) return viaFile();
       void this.info(key, lang).then(i => {
         if (!alive()) return;
-        if (!i) { this.apiDead[lang] = true; return viaFile(); }
+        if (!i) return viaFile();
         const url = this.api + i.url;
-        play(url, i.words, () => { this.apiDead[lang] = true; viaFile(); }, this.preloaded.get(i.url));
+        play(url, i.words, () => viaFile(), this.preloaded.get(i.url));
         this.preloaded.delete(i.url);
       });
     });
