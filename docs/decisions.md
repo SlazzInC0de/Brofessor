@@ -173,4 +173,11 @@ Every significant technical decision goes here: what was chosen, what the option
 - **A premium voice that fails (quota, key, network) falls back to the free Edge voice on the server**, so the class keeps a neural voice instead of dropping to the robotic browser voice. Gemini TTS has its own small per-minute limiter.
 - **Bug fixed: voice stopping mid-lesson.** Steps of a lesson still being generated were not findable for /api/tts (404), and one failed request switched the whole lesson to the browser voice. Live steps are now served, and the player only gives up on the server after 3 failures in a row.
 
-## D-023: (next decision)
+## D-023: Trace only illustrations; rebuild diagrams with templates
+- First real material (CUDA slides) showed the limit of D-021: block diagrams, arrays and flowcharts traced into wobbly blobs with their text gone, and a traced figure was drawn on top of a flowchart already on the page.
+- The vision call now classifies each figure: **illustration** (organic shapes: anatomy, cells, apparatus) is traced; **diagram** (boxes, arrows, grids, arrays, tables, trees, flowcharts) is described in words (nodes, labels, links) and the step writer rebuilds it with flowchart / array / table / tree templates using the same labels; **skip** for photos, logos, code screenshots and plots.
+- Safety net: a traced result whose parts are mostly rectangles is dropped as a diagram (`trace.looks_boxy`).
+- The validator enforces an empty main region for a traced figure (new_page first) and no other main-region diagram on that page.
+- Analyses and material lessons made before this change are not reused (cache version v2).
+
+## D-024: (next decision)

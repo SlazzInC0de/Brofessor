@@ -39,7 +39,8 @@ class FigPart(BaseModel):
 
 
 class FigDesc(BaseModel):
-    teachable: bool = False; title: str = ""; parts: list[FigPart] = []
+    kind: str = "skip"; title: str = ""; parts: list[FigPart] = []; structure: str = ""
+    teachable: Optional[bool] = None             # old answer shape
 
 
 def key_of(name: str, used: set[str]) -> str:
@@ -51,7 +52,7 @@ def key_of(name: str, used: set[str]) -> str:
 
 
 def _cache_name(provider: Provider) -> str:
-    return "analysis-" + hashlib.sha1(f"{provider.name}|{provider.model}".encode()).hexdigest()[:8] + ".json"
+    return "analysis-" + hashlib.sha1(f"v2|{provider.name}|{provider.model}".encode()).hexdigest()[:8] + ".json"
 
 
 def _png_for_vision(path: str) -> bytes:
@@ -72,7 +73,11 @@ async def describe_and_trace(provider: Provider, m: Material, fig, notes: list[s
         notes.append(f"{fig.id}: could not read the figure ({type(e).__name__})"); return None
     except Exception as e:                          # provider without vision, network...
         notes.append(f"{fig.id}: vision model unavailable ({type(e).__name__})"); return None
-    if not desc.teachable or len(desc.parts) < 2: return None
+    kind = desc.kind.lower().strip()
+    if kind == "diagram" and desc.structure.strip():
+        return {"id": fig.id, "page": fig.page, "title": desc.title.strip()[:60] or fig.id, "kind": "diagram",
+                "structure": " ".join(desc.structure.split())[:600]}
+    if kind != "illustration" or len(desc.parts) < 2: return None
     used: set[str] = set()
     parts = [{"key": key_of(p.name, used), "name": p.name.strip()[:40], "box": p.box} for p in desc.parts[:10]]
     try:
@@ -81,11 +86,14 @@ async def describe_and_trace(provider: Provider, m: Material, fig, notes: list[s
         notes.append(f"{fig.id}: tracing failed ({type(e).__name__})"); return None
     if len(data["organs"]) < 2:
         notes.append(f"{fig.id}: too few parts could be traced"); return None
+    if tracer.looks_boxy(data):
+        notes.append(f"{fig.id}: traced parts are boxes, a diagram not an illustration; skipped"); return None
     labels = {p["key"]: p["name"] for p in parts if p["key"] in data["organs"]}
     data["labels"] = labels
     (d / "traced").mkdir(exist_ok=True)
     (d / "traced" / f"{fig.id}.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-    return {"id": fig.id, "page": fig.page, "title": desc.title.strip()[:60] or fig.id, "parts": list(labels), "labels": labels}
+    return {"id": fig.id, "page": fig.page, "title": desc.title.strip()[:60] or fig.id, "kind": "illustration",
+            "parts": list(labels), "labels": labels}
 
 
 def _fallback(m: Material) -> Analysis:
@@ -126,10 +134,11 @@ async def analyze(provider: Provider, m: Material, refresh: bool = False) -> dic
     text_task = analyze_text(provider, m, notes)
     results = await asyncio.gather(text_task, *[one(f) for f in m.figures[:MAX_VISION]])
     a: Analysis = results[0]
-    figures = [f for f in results[1:] if f]
+    figures = [f for f in results[1:] if f and f["kind"] == "illustration"]
+    diagrams = [f for f in results[1:] if f and f["kind"] == "diagram"]
     out = {"id": m.id, "name": m.name, "kind": m.kind, "pages": len(m.pages), "title": a.title, "subject": a.subject,
            "summary": a.summary, "teaching_profile": a.teaching_profile.model_dump(exclude_none=True),
-           "topics": [t.model_dump() for t in a.topics], "figures": figures, "figures_found": len(m.figures),
+           "topics": [t.model_dump() for t in a.topics], "figures": figures, "diagrams": diagrams, "figures_found": len(m.figures),
            "notes": notes, "model": provider.model}
     cache.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
     return out

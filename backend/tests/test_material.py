@@ -36,14 +36,15 @@ class Scripted(Provider):
     """Answers by stage (the system prompt), so parallel calls don't depend on order."""
     name = "scripted"
 
-    def __init__(self, vision=True):
-        super().__init__("scripted-1"); self.vision = vision; self.seen = []
+    def __init__(self, vision=True, kind="illustration"):
+        super().__init__("scripted-1"); self.vision = vision; self.kind = kind; self.seen = []
 
     async def complete(self, system, messages, max_tokens=4000, images=None):
         self.seen.append((system[:40], messages[-1]["content"], bool(images)))
         if system == prompts.FIGURE:
             if not self.vision: raise RuntimeError("no vision")
-            out = {"teachable": True, "title": "Animal cell", "parts": CELL_PARTS}
+            out = ({"kind": "illustration", "title": "Animal cell", "parts": CELL_PARTS} if self.kind == "illustration" else
+                   {"kind": "diagram", "title": "Cell parts", "parts": [], "structure": "Cell -> Nucleus, Cell -> Mitochondrion"})
         elif system == prompts.ANALYZER:
             out = {"title": "The Cell", "subject": "Biology", "summary": "Basics of cells.",
                    "teaching_profile": {"subject_type": "biology", "content_type": "concept", "level": "Basics", "pace": "normal"},
@@ -165,3 +166,38 @@ def test_rate_limiter_and_retry_after():
         for _ in range(3): await lim.wait()
         return _t.monotonic() - t
     assert asyncio.run(go()) < 0.5
+
+
+def test_diagram_figures_are_rebuilt_not_traced(data_dir):
+    from app.material.extract import ingest
+    from app.material.analyze import analyze
+    m = ingest(make_pdf(), "cells.pdf")
+    a = asyncio.run(analyze(Scripted(kind="diagram"), m))
+    assert a["figures"] == [] and a["diagrams"][0]["structure"].startswith("Cell -> Nucleus")
+    assert not (data_dir / "materials" / m.id / "traced" / "fig1.json").exists()
+
+
+def test_block_diagram_is_detected_as_boxy():
+    from app.material.trace import trace, looks_boxy
+    W, H = 900, 600
+    nb = lambda a, b, c, d: [a / W * 1000, b / H * 1000, c / W * 1000, d / H * 1000]
+    d = trace(str(FIX / "blocks.png"), [{"key": "input", "box": nb(50, 250, 200, 350)}, {"key": "cpu", "box": nb(350, 150, 560, 450)},
+                                        {"key": "output", "box": nb(700, 250, 850, 350)}, {"key": "memory", "box": nb(380, 480, 530, 570)}])
+    assert looks_boxy(d)
+    cell = trace(str(FIX / "cell.png"), [{"key": p["name"], "box": p["box"]} for p in CELL_PARTS])
+    assert not looks_boxy(cell)
+
+
+def test_traced_figure_needs_an_empty_main():
+    from app.dsl.schema import Step
+    from app.pipeline.validate import Registry, check_step
+    reg = Registry(figures={"fig1": {"nucleus"}})
+    st = Step.model_validate({"id": "s1", "title": "t", "narration": {"en": "x"}, "actions": [
+        {"type": "flowchart", "id": "f", "nodes": [{"id": "a", "text": "A"}], "edges": []},
+        {"type": "traced_figure", "id": "cell", "src": "fig1"}]})
+    assert any("new_page" in e for e in check_step(st, reg, "classic"))
+    reg = Registry(figures={"fig1": {"nucleus"}})
+    st = Step.model_validate({"id": "s1", "title": "t", "narration": {"en": "x"}, "actions": [
+        {"type": "traced_figure", "id": "cell", "src": "fig1"},
+        {"type": "array", "id": "arr", "values": [1, 2]}]})
+    assert any("traced figure fills main" in e for e in check_step(st, reg, "classic"))

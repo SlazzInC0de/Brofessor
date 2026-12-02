@@ -37,6 +37,7 @@ class MaterialCtx:
     page_text: Callable[[list[int]], str]        # source text for one step's pages
     figures: list[dict] = field(default_factory=list)   # [{id, page, title, parts, labels, url}]
     focus: str = ""
+    diagrams: list[dict] = field(default_factory=list)  # [{page, title, structure}]: rebuilt with templates
 
     def catalog(self) -> dict[str, set[str]]:
         """src -> part keys; both the short id the model writes ("fig2") and the served URL are valid srcs."""
@@ -103,6 +104,7 @@ def page_state(steps: list[Step]) -> str:
         for a in s.actions:
             if a.type == "new_page": diagrams = lines = 0
             elif a.type in ("tree", "array", "table", "flowchart", "automaton", "turtle"): diagrams += 1 if getattr(a, "region", None) != "side" else 0
+            elif a.type == "traced_figure": diagrams += 2       # takes the whole main region
             elif a.type in ("write", "bullet", "side_note", "formula"): lines += 1 + len(getattr(a, "text", "") or "") // 40
             elif a.type == "note_block": lines += 2 + len(a.bullets)
     return f"main region has {diagrams} diagram(s); side region has about {lines} line(s) of ~24 that fit"
@@ -118,7 +120,7 @@ async def make_plan(provider: Provider, topic: str, level: str, m: Metrics, mat:
     system, content = prompts.PLANNER, f"Topic: {topic}\nLevel: {level}"
     if mat:
         system = prompts.PLANNER + "\n\n" + prompts.MATERIAL_PLAN_RULES + '\nAdd "pages" to every step object.'
-        content += "\n\n" + prompts.material_context(mat.title, mat.digest, mat.figures)
+        content += "\n\n" + prompts.material_context(mat.title, mat.digest, mat.figures, mat.diagrams)
     messages = [{"role": "user", "content": content}]
     for attempt in range(config.MAX_REPAIRS + 1):
         c = await _call(provider, system, messages, m, "plan", attempt)
@@ -168,6 +170,8 @@ async def write_step(provider: Provider, plan: Plan, index: int, steps: list[Ste
             user += "\n\nFigures you can redraw:\n" + "\n".join(
                 f'- {f["id"]} "{f["title"]}", parts: {", ".join(f["parts"])}' + (f' (already drawn as "{drawn[f["id"]]}")' if f["id"] in drawn else "")
                 for f in mat.figures)
+        dg = [d for d in mat.diagrams if d["page"] in spec.pages]
+        if dg: user += "\n\n" + prompts.DIAGRAM_RULE + "\n" + prompts.diagrams_block(dg)
         src = mat.page_text(spec.pages)
         if src: user += f"\n\nSource material for this step (teach from it; keep its definitions and notation):\n{src}"
     messages = [{"role": "user", "content": user}]
@@ -218,7 +222,7 @@ async def generate_lesson(provider: Provider, topic: str, level: str = "Standard
     m = Metrics(); t0 = time.perf_counter()
     mat = material
     plan = await make_plan(provider, topic, level, m, mat)
-    lid = lesson_id(topic, level, languages, provider.model, f"{mat.id}|{mat.focus}" if mat else "")
+    lid = lesson_id(topic, level, languages, provider.model, f"{mat.id}|{mat.focus}|v2" if mat else "")
     await emit("plan", {"id": lid, "title": plan.title, "subject": plan.subject, "layout": layout, "languages": languages,
                         "credit": f"From your material: {mat.title}" if mat else None,
                         "teaching_profile": plan.teaching_profile.model_dump(exclude_none=True) if plan.teaching_profile else None,

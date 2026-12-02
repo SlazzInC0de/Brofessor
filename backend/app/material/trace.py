@@ -187,3 +187,15 @@ def trace(path: str, parts: list[dict]) -> dict:
     xs = [x for c in body for x, _ in c]; ys = [y for c in body for _, y in c]
     bbox = [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
     return {"bbox": bbox, "body": body, "organs": organs, "size": [W, H]}
+
+
+def looks_boxy(data: dict) -> bool:
+    """Most parts are plain rectangles -> it is a block diagram; tracing it gives wobbly boxes, templates do it better."""
+    boxy = 0
+    for o in data["organs"].values():
+        c = np.array(o["outline"][0], np.float32)
+        if len(c) < 4: continue
+        area = cv2.contourArea(c); x, y, w, h = cv2.boundingRect(c)
+        approx = cv2.approxPolyDP(c.reshape(-1, 1, 2), 0.04 * cv2.arcLength(c.reshape(-1, 1, 2), True), True)
+        if w * h and area / (w * h) > 0.85 and len(approx) <= 6: boxy += 1
+    return boxy >= max(2, 0.6 * len(data["organs"]))

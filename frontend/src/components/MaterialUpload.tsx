@@ -10,6 +10,7 @@ export interface Analysis {
   teaching_profile?: { subject_type?: string; content_type?: string; level?: string; pace?: string };
   topics: { title: string; pages: number[] }[];
   figures: { id: string; page: number; title: string; parts: string[]; labels: Record<string, string> }[];
+  diagrams?: { id: string; page: number; title: string; structure: string }[];
   figures_found: number; notes?: string[];
 }
 
@@ -113,8 +114,18 @@ export function MaterialUpload({ onTeach, level, setLevel, lang, setLang }: {
                 <img src={`${API_URL}/api/materials/${a.id}/figures/${f.id}.png`} alt={f.title} loading="lazy" />
                 <span><b>{f.title}</b>{unit} {f.page} · {f.parts.length} parts</span>
               </li>))}</ul>
-              : <p className="muted">{a.figures_found ? 'None of the images look like diagrams worth redrawing, so the board uses its own templates.' : 'No figures in this file, so the board uses its own templates (trees, tables, flowcharts…).'}</p>}
+              : <p className="muted">{a.diagrams?.length ? 'No drawings to trace here.' : a.figures_found ? 'None of the images are worth redrawing, so the board uses its own templates.' : 'No figures in this file, so the board uses its own templates (trees, tables, flowcharts…).'}</p>}
           </div>
+
+          {!!a.diagrams?.length && <div className="pc-figs">
+            <span className="pc-label">Diagrams I&apos;ll rebuild cleanly</span>
+            <ul>{a.diagrams.map(d => (
+              <li key={d.id}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`${API_URL}/api/materials/${a.id}/figures/${d.id}.png`} alt={d.title} loading="lazy" />
+                <span><b>{d.title}</b>{unit} {d.page} · as a flowchart / table</span>
+              </li>))}</ul>
+          </div>}
 
           <div className="nb-opts">
             <div className="nb-opt"><span>Level</span>

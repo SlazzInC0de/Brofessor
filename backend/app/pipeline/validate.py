@@ -19,6 +19,7 @@ class Registry:
     any_part: set[str] = field(default_factory=set)      # elements whose parts can't be enumerated statically (turtle vertices)
     figures: dict[str, set[str]] = field(default_factory=dict)   # traced figures the lesson may draw: src -> part keys (Phase 5)
     fig_src: dict[str, str] = field(default_factory=dict)        # drawn figure id -> its src
+    main_used: int = 0                                           # diagrams in main on the current page (2 = a traced figure)
 
     def describe(self) -> str:
         if not self.parts:
@@ -60,6 +61,10 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
         region = getattr(a, "region", None)
         if region and region not in allowed_regions and not (region == "title" and layout == "figure-center"):
             errs.append(f"{where}: region \"{region}\" does not exist in layout \"{layout}\" (use {sorted(allowed_regions)})")
+        if a.type in ("tree", "array", "table", "flowchart", "automaton", "turtle") and region != "side":
+            if generated and reg.main_used >= 2:
+                errs.append(f'{where}: a traced figure fills main on this page; put {{"type":"new_page"}} first or use region "side"')
+            reg.main_used += 1
         new_id = getattr(a, "id", None)
         if new_id is not None and a.type not in ("tree_add",):
             if "." in new_id:
@@ -125,6 +130,9 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
             if not re.search(r"\b(fd|forward|bk|back)\b", a.program, re.I): errs.append(f"{where}: turtle program never moves (use fd/forward)")
             reg.parts[a.id] = set(); reg.any_part.add(a.id)
         elif t == "traced_figure":
+            if generated and reg.main_used:
+                errs.append(f'{where}: main already has a diagram on this page; put {{"type":"new_page"}} before traced_figure')
+            reg.main_used = 2
             if generated and a.src not in reg.figures:
                 errs.append(f'{where}: no traced figure "{a.src}" (available: {", ".join(k for k in reg.figures if "/" not in k)})')
             elif generated and a.src in reg.fig_src.values():
@@ -140,7 +148,7 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
                     errs.append(f'{where}: part "{a.part}" is already drawn; highlight or label "{a.figure}.{a.part}" instead')
                 else: reg.parts[a.figure].add(a.part)
         elif t == "new_page":
-            pass   # references to earlier pages stay valid
+            reg.main_used = 0   # references to earlier pages stay valid
     if not step.narration.en.strip():
         errs.append(f"step {step.id}: narration.en is empty")
     if len(step.actions) > 9:

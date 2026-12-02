@@ -151,7 +151,8 @@ def _material_ctx(mid: str, focus: str) -> tuple[MaterialCtx, str]:
     for f in figures: f["url"] = f"/api/materials/{mid}/figures/{f['id']}.json"
     ctx = MaterialCtx(id=mid, title=a["title"], digest=extract.digest(m, pages, budget=22000),
                       page_text=lambda ps: extract.digest(m, ps, budget=3500) if ps else "",
-                      figures=figures, focus=focus)
+                      figures=figures, focus=focus,
+                      diagrams=[d for d in a.get("diagrams", []) if not pages or d["page"] in pages])
     return ctx, (topic["title"] if topic else (focus or a["title"]))
 
 
@@ -186,7 +187,7 @@ async def generate(request: Request,
         raise HTTPException(422, "topic must be at least 3 characters")
     languages = ["hinglish", "english"] if language == "hinglish" else ["english"]
     provider = make_provider()
-    lid = lesson_id(topic, level, languages, provider.model, f"{mat.id}|{mat.focus}" if mat else "")
+    lid = lesson_id(topic, level, languages, provider.model, f"{mat.id}|{mat.focus}|v2" if mat else "")
     cached = store.get(lid)
 
     async def replay_cached():

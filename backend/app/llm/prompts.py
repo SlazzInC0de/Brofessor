@@ -153,18 +153,23 @@ Rules:
 - topics: 2 to 8 teachable chunks in the material's own order; each lists the page/slide numbers it covers. A short material can be one topic.
 - Use only what the material contains. Do not invent topics."""
 
-FIGURE = """You look at one figure from a student's study material and decide whether a professor would redraw it on a whiteboard.
+FIGURE = """You look at one figure from a student's study material and decide how a professor would put it on a whiteboard.
 Return ONLY a JSON object:
 {
-  "teachable": true,
+  "kind": "illustration|diagram|skip",
   "title": "What the figure shows (2-6 words)",
-  "parts": [{"name": "Part name as labelled in the figure", "box": [x0, y0, x1, y1]}]
+  "parts": [{"name": "Part name as labelled in the figure", "box": [x0, y0, x1, y1]}],
+  "structure": "for a diagram only: its content in words"
 }
-Rules:
-- teachable = false for photos of people, logos, decorative images, screenshots full of text, charts with only numbers.
-- parts: 2 to 10 distinct visual parts worth pointing at (organs, components, blocks, regions). Use the figure's own labels as names.
-- box: the part's bounding box in the image, as numbers from 0 to 1000 (x = fraction of width, y = fraction of height). Box the part itself, NOT its text label.
-- If teachable is false, parts is []."""
+kind:
+- "illustration": organic or physical drawings with irregular shapes: anatomy, organs, cells, plants, apparatus, circuits drawn as pictures, maps.
+  These are traced stroke by stroke. Give parts: 2 to 8 distinct visual parts worth pointing at, named with the figure's own labels;
+  box = the part's bounding box (not its text label) as numbers 0-1000 (x = fraction of width, y = fraction of height).
+- "diagram": anything made of boxes, arrows, lines, grids, arrays, tables, trees, graphs, flowcharts, block diagrams, memory layouts, timelines.
+  These are rebuilt cleanly with the board's own templates, not traced. Give parts: [] and "structure": every box / node with its exact text,
+  how they connect (A -> B, labels on arrows), rows of arrays or tables, in at most 80 words.
+- "skip": photos of people, logos, decorative images, screenshots of code or text, plots of numbers. parts: [] and structure: "".
+When unsure between illustration and diagram, choose diagram."""
 
 
 def analyzer_user(name: str, digest: str, figures: list[dict]) -> str:
@@ -179,25 +184,39 @@ def figure_user(page_text: str) -> str:
 MATERIAL_PLAN_RULES = """This lesson teaches the student's uploaded material (below). Rules on top of the usual ones:
 - Teach what the material says: its order, definitions, notation and examples. Do not add topics it does not cover.
 - Every step lists the source pages it is based on: "pages": [3, 4].
-- Figures listed under "Figures you can redraw" are traced from the material and can be drawn on the board with traced_figure and figure_part. When a step is about something one of them shows, plan to redraw it (say so in "board", naming the figure id and the parts to point at). Use each figure at most once (then refer to its parts)."""
+- Figures listed under "Figures you can redraw" are traced from the material and can be drawn on the board with traced_figure and figure_part. When a step is about something one of them shows, plan to redraw it (say so in "board", naming the figure id and the parts to point at). Use each figure at most once (then refer to its parts).
+- Diagrams listed under "Diagrams to rebuild" are redrawn with templates (flowchart, array, table, tree) using their exact labels."""
 
 FIGURE_DSL = """Figures traced from the student's material (draw them, never describe them as images):
 - {"type":"traced_figure","id":"heart","src":"fig2"}                    draws the outline of figure "fig2" in main; give it a new id
 - {"type":"figure_part","figure":"heart","part":"left_ventricle","label":"Left ventricle","detail"?:2}   draws one part (+ label); part keys are listed per figure
 After figure_part, the part can be referenced like any other: "heart.left_ventricle" (arrow / highlight / label).
-Draw the traced_figure first, then 2 to 5 figure_part actions, one per part you talk about. A traced figure fills the main region: start a new page before it if main already has a diagram."""
+Draw the traced_figure first, then 2 to 5 figure_part actions, one per part you talk about. A traced figure needs the whole main region: if anything is already in main on this page, put {"type":"new_page"} first,
+and draw no other diagram in main on the same page (use side for notes)."""
 
 
 def figures_block(figures: list[dict]) -> str:
     return "\n".join(f'- {f["id"]} "{f["title"]}" (page {f["page"]}), parts: {", ".join(f["parts"])}' for f in figures)
 
 
-def material_context(m_title: str, digest: str, figures: list[dict]) -> str:
+def diagrams_block(diagrams: list[dict]) -> str:
+    return "\n".join(f'- page {d["page"]} "{d["title"]}": {d["structure"]}' for d in diagrams)
+
+
+DIAGRAM_RULE = """Diagrams in the material are listed with their content. Rebuild them with the board's own templates
+(flowchart, array, table, tree, automaton), using the same labels; never trace or describe them as pictures."""
+
+
+def material_context(m_title: str, digest: str, figures: list[dict], diagrams: list[dict] | None = None) -> str:
     figs = figures_block(figures) or "(none)"
+    dg = diagrams_block(diagrams or []) or "(none)"
     return f"""Uploaded material: {m_title}
 
-Figures you can redraw:
+Figures you can redraw (traced, use traced_figure):
 {figs}
+
+Diagrams to rebuild with templates:
+{dg}
 
 Material text:
 {digest}"""
