@@ -1,6 +1,7 @@
 import { Board } from './board';
 import { Stop } from './clock';
 import { Narrator, type Lang } from './narration';
+import { sentences, assign, Latch, type Gate } from './sync';
 import type { LessonT } from '@/dsl/schema';
 
 export interface PlayerState {
@@ -21,6 +22,7 @@ export class Player {
   private listeners = new Set<(s: PlayerState) => void>();
   private stepStart = 0; private stepEst = 6000; private elapsed = 0; private last = 0; private driven = 0;
   private raf = 0;
+  private skipLatch = new Latch();
 
   constructor(svg: SVGSVGElement, public lesson: LessonT) {
     this.board = new Board(svg, lesson);
@@ -91,13 +93,26 @@ export class Player {
           this.emit({ step: i, stepFrac: 0, caption: text, captionWord: -1 });
         }
         const text = this.narrationText(i);
+        // sync (D-024): sentence k's drawings start when the voice reaches sentence k; the voice waits at the end
+        // of sentence k until those drawings are done
+        const sents = catchUp ? [{ text, end: 1 }] : sentences(text);
+        const group = assign(st.actions, sents);
+        const reached = sents.map(() => new Latch()), drawn = sents.map(() => new Latch());
+        reached[0].open();
+        const skip = this.skipLatch = new Latch();
+        const gates: Gate[] = sents.slice(0, -1).map((s, k) => ({ at: s.end, wait: () => drawn[k].wait(), pass: () => reached[k + 1].open() }));
         const speech = catchUp ? Promise.resolve()
           : this.narrator.voiceOn
-            ? this.narrator.speak(st.id, text, (this.lang === 'hinglish' && st.narration.hi_speech) || text, this.lang, clock.speed)
-            : clock.tween(Math.max(2500, text.length * 55), k => this.setWord(k), token).catch(() => {});
+            ? this.narrator.speak(st.id, text, (this.lang === 'hinglish' && st.narration.hi_speech) || text, this.lang, clock.speed, gates)
+            : this.silentNarration(sents, gates, text, token);
         const next = this.lesson.steps[i + 1];
         if (!catchUp && next) this.narrator.prefetch(next.id, this.lang);
-        for (const a of st.actions) await b.run(a, token);
+        for (let k = 0; k < sents.length; k++) {
+          if (!clock.skipping && !catchUp) await Promise.race([reached[k].wait(), skip.wait()]);
+          if (token !== clock.run) throw new Stop();
+          for (let j = 0; j < st.actions.length; j++) if (group[j] === k) await b.run(st.actions[j], token);
+          drawn[k].open();
+        }
         if (!clock.skipping) await speech; else this.narrator.stop();
         clock.skipping = false;
         if (!catchUp) { this.emit({ stepFrac: 1, captionWord: 9999 }); await clock.wait(450, token); }
@@ -116,7 +131,21 @@ export class Player {
     c.paused ? this.narrator.pause() : this.narrator.resume();
     this.emit({ paused: c.paused });
   }
-  skip() { if (this.state.started && !this.state.done) { this.board.clock.skipping = true; this.narrator.stop(); } }
+  skip() { if (this.state.started && !this.state.done) { this.board.clock.skipping = true; this.narrator.stop(); this.skipLatch.open(); } }
+
+  /** Voice off: the caption still moves sentence by sentence, and waits for the board like the voice does. */
+  private async silentNarration(sents: { text: string; end: number }[], gates: Gate[], text: string, token: number) {
+    const clock = this.board.clock, total = Math.max(2500, text.length * 55);
+    let from = 0;
+    try {
+      for (let k = 0; k < sents.length; k++) {
+        const to = sents[k].end, ms = Math.max(400, total * (to - from));
+        await clock.tween(ms, f => this.setWord(from + (to - from) * f), token);
+        from = to;
+        if (k < gates.length) { await gates[k].wait(); gates[k].pass(); }
+      }
+    } catch { /* stopped */ }
+  }
   setSpeed(s: number) { this.board.clock.speed = s; this.narrator.setRate(s); }
   setLang(l: Lang) { this.lang = l; }
   setFollow(on: boolean) { const c = this.board.camera; c.follow = on; c.zoom = matchMedia('(max-width:720px)').matches ? 2.1 : 1.6; if (!on) c.full(); }

@@ -180,4 +180,10 @@ Every significant technical decision goes here: what was chosen, what the option
 - The validator enforces an empty main region for a traced figure (new_page first) and no other main-region diagram on that page.
 - Analyses and material lessons made before this change are not reused (cache version v2).
 
-## D-024: (next decision)
+## D-024: Voice and board in sync, sentence by sentence
+- Problem: a step's narration played as one block while its actions were drawn one after another, so the professor talked about things before they appeared (or after).
+- Now (frontend/src/board/engine/sync.ts): narration is split into sentences; each action is attached to the sentence that names it (shared keywords and acronyms, in order; otherwise spread evenly; pointers like highlight/arrow stay close to the drawing they point at).
+- The pen starts sentence k's drawings when the voice reaches sentence k, and the voice holds at the end of sentence k until those drawings are done. Works with word-timed audio (Edge, ElevenLabs), untimed audio (by share of duration), the browser voice (spoken piece by piece) and voice off (caption pacing). Skip and pause still work.
+- Next: the step writer could mark cue words explicitly per action; the keyword match is the no-model-change first version.
+
+## D-025: (next decision)

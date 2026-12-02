@@ -4,6 +4,8 @@
  *   2. pre-generated files in /audio/<lesson>/<lang>/<step>.mp3
  *   3. the best browser voice
  */
+import type { Gate } from './sync';
+
 export type Lang = 'english' | 'hinglish';
 interface Word { w: string; t: number; d: number }
 interface Info { url: string; words: Word[]; duration_ms: number }
@@ -34,6 +36,7 @@ export class Narrator {
   private preloaded = new Map<string, HTMLAudioElement>();
   private run = 0;
   private paused = false;
+  private held = false;           // stopped at a gate, waiting for the board to catch up
   private rate = 1;
   /** Progress through the spoken words, 0..1 (word-accurate when timings are known). */
   onProgress: (frac: number) => void = () => {};
@@ -41,13 +44,17 @@ export class Narrator {
   constructor(private lessonId: string) { if (typeof speechSynthesis !== 'undefined') speechSynthesis.getVoices(); }
 
   stop() {
-    this.run++;
+    this.run++; this.held = false;
     if (this.audio) { this.audio.onended = this.audio.onerror = this.audio.ontimeupdate = null; this.audio.pause(); this.audio = null; }
     if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
     const r = this.resolveCur; this.resolveCur = null; r?.();
   }
   pause() { this.paused = true; if (this.audio) this.audio.pause(); else if (typeof speechSynthesis !== 'undefined') speechSynthesis.pause(); }
-  resume() { this.paused = false; if (this.audio) this.audio.play().catch(() => {}); else if (typeof speechSynthesis !== 'undefined') speechSynthesis.resume(); }
+  resume() {
+    this.paused = false;
+    if (this.held) return;                                   // the gate resumes it once the drawing is done
+    if (this.audio) this.audio.play().catch(() => {}); else if (typeof speechSynthesis !== 'undefined') speechSynthesis.resume();
+  }
   setRate(r: number) { this.rate = r; if (this.audio) this.audio.playbackRate = r; }
   get audioFrac() { return this.audio && this.audio.duration ? this.audio.currentTime / this.audio.duration : null; }
 
@@ -90,15 +97,24 @@ export class Narrator {
     });
   }
 
-  /** Resolves when the step's narration finishes (or is stopped). */
-  speak(key: string, display: string, speech: string, lang: Lang, rate: number): Promise<void> {
+  /** Resolves when the step's narration finishes (or is stopped). At each gate the voice holds until the board catches up. */
+  speak(key: string, display: string, speech: string, lang: Lang, rate: number, gates: Gate[] = []): Promise<void> {
     this.stop();
-    this.rate = rate;
+    this.rate = rate; this.held = false;
     if (!this.voiceOn) return Promise.resolve();
     const run = this.run;
-    return new Promise<void>(res => {
-      this.resolveCur = res;
+    let gi = 0;                                              // next gate (shared by every fallback path)
+    return new Promise<void>(res0 => {
       const alive = () => run === this.run;
+      // whatever ends the speech, the remaining gates still have to open in order (the board waits on them)
+      const res = () => {
+        const rest = async () => {
+          while (gi < gates.length && alive()) { await gates[gi].wait(); if (!alive()) break; gates[gi].pass(); gi++; }
+          res0();
+        };
+        void rest();
+      };
+      this.resolveCur = res0;
 
       const viaBrowser = () => {
         if (!alive()) return;
@@ -106,13 +122,35 @@ export class Narrator {
         let text = display, v: SpeechSynthesisVoice | null;
         if (lang === 'english') v = pickVoice('en-IN') || pickVoice('en-US');
         else { v = pickVoice('hi-IN'); if (v) text = speech; else v = pickVoice('en-IN'); }
-        const u = new SpeechSynthesisUtterance(text);
-        if (v) { u.voice = v; u.lang = v.lang; }
-        u.rate = Math.min(1.6, 0.95 * this.rate);
-        const timer = setTimeout(res, display.length * 120 / this.rate + 3000);
-        u.onend = u.onerror = () => { clearTimeout(timer); res(); };
-        u.onboundary = e => this.onProgress(e.charIndex / text.length);
-        speechSynthesis.speak(u);
+        // cut the text at the gates (fractions of its words) and speak piece by piece, waiting at each gate
+        const ws = text.split(/\s+/).filter(Boolean);
+        const cuts = gates.slice(gi).map(g => Math.round(g.at * ws.length));
+        const pieces: string[] = []; let from = 0;
+        for (const c of [...cuts, ws.length]) { pieces.push(ws.slice(from, Math.max(from, c)).join(' ')); from = Math.max(from, c); }
+        let done = 0;
+        const sayPiece = (i: number) => {
+          if (!alive()) return;
+          if (i >= pieces.length) return res();
+          const piece = pieces[i];
+          const next = async () => {
+            done += piece.split(/\s+/).filter(Boolean).length;
+            if (i < pieces.length - 1 && gi < gates.length) {
+              this.held = true; await gates[gi].wait(); this.held = false;
+              if (!alive()) return; gates[gi].pass(); gi++;
+            }
+            sayPiece(i + 1);
+          };
+          if (!piece.trim()) { void next(); return; }
+          const u = new SpeechSynthesisUtterance(piece);
+          if (v) { u.voice = v; u.lang = v.lang; }
+          u.rate = Math.min(1.6, 0.95 * this.rate);
+          const timer = setTimeout(() => void next(), piece.length * 120 / this.rate + 3000);
+          let ended = false;
+          u.onend = u.onerror = () => { if (ended) return; ended = true; clearTimeout(timer); void next(); };
+          u.onboundary = e => this.onProgress((done + piece.slice(0, e.charIndex).split(/\s+/).filter(Boolean).length) / Math.max(1, ws.length));
+          speechSynthesis.speak(u);
+        };
+        sayPiece(0);
       };
 
       const play = (src: string, words: Word[] | null, onFail: () => void, reuse?: HTMLAudioElement) => {
@@ -128,9 +166,30 @@ export class Narrator {
             this.onProgress(t < words[0].t ? 0 : (k + 0.5) / words.length);
           } else if (a.duration) this.onProgress(a.currentTime / a.duration);
         };
-        a.onended = () => { this.audio = null; this.onProgress(1); res(); };
-        a.onerror = () => { this.audio = null; onFail(); };
+        // gate times in seconds: from word timings when known, else a share of the audio length
+        const gateT = (at: number) => {
+          if (words && words.length) { const w = words[Math.max(0, Math.min(words.length - 1, Math.ceil(at * words.length) - 1))]; return (w.t + w.d) / 1000 + 0.05; }
+          return a.duration && isFinite(a.duration) ? at * a.duration : Infinity;
+        };
+        const watch = () => {
+          if (!alive() || this.audio !== a) return;
+          if (!this.held && gi < gates.length && a.currentTime >= gateT(gates[gi].at)) {
+            const g = gates[gi];
+            this.held = true; a.pause();
+            void g.wait().then(() => {
+              if (!alive() || this.audio !== a) return;
+              g.pass(); gi++; this.held = false;
+              if (!this.paused) a.play().catch(() => {});
+              requestAnimationFrame(watch);
+            });
+            return;
+          }
+          requestAnimationFrame(watch);
+        };
+        a.onended = () => { this.audio = null; this.held = false; this.onProgress(1); res(); };
+        a.onerror = () => { this.audio = null; this.held = false; onFail(); };
         if (!this.paused) a.play().catch(() => { this.audio = null; onFail(); });
+        requestAnimationFrame(watch);
       };
 
       const viaFile = () => {
