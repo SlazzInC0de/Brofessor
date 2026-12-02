@@ -149,3 +149,19 @@ def test_material_lesson_draws_traced_figure(data_dir, monkeypatch):
     assert any("Figures you can redraw" in s[1] and "fig1" in s[1] for s in p.seen)
     # upload rejects junk
     assert c.post("/api/materials", files={"file": ("x.docx", b"nope", "application/octet-stream")}).status_code == 400
+
+
+def test_rate_limiter_and_retry_after():
+    import time as _t
+    from app.llm.provider import RateLimiter, _retry_after
+    class R:
+        def __init__(self, text, headers=None): self.text, self.headers = text, headers or {}
+    assert _retry_after(R('{"details":[{"retryDelay": "37s"}]}')) == 37
+    assert _retry_after(R("", {"retry-after": "5"})) == 5
+    assert _retry_after(R("nothing")) is None
+    lim = RateLimiter(3)
+    async def go():
+        t = _t.monotonic()
+        for _ in range(3): await lim.wait()
+        return _t.monotonic() - t
+    assert asyncio.run(go()) < 0.5

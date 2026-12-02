@@ -17,6 +17,40 @@ class Completion:
     latency_s: float = 0.0
 
 
+class RateLimiter:
+    """Keeps requests under the provider's per-minute limit (Gemini free tier: 15/min), shared by every call in the process."""
+    def __init__(self, rpm: int):
+        self.rpm, self.times, self.lock = rpm, [], asyncio.Lock()
+
+    async def wait(self):
+        if self.rpm <= 0: return
+        async with self.lock:
+            while True:
+                now = time.monotonic()
+                self.times = [t for t in self.times if now - t < 60]
+                if len(self.times) < self.rpm:
+                    self.times.append(now); return
+                await asyncio.sleep(60 - (now - self.times[0]) + 0.2)
+
+
+_limiters: dict[str, RateLimiter] = {}
+
+
+def limiter(name: str) -> RateLimiter:
+    if name not in _limiters:
+        default = "12" if name == "gemini" else "0"
+        _limiters[name] = RateLimiter(int(os.getenv("BROFESSOR_RPM", default) or 0))
+    return _limiters[name]
+
+
+def _retry_after(r) -> float | None:
+    """Seconds the API asks us to wait (Gemini: RetryInfo.retryDelay "37s"; OpenAI-style: Retry-After header)."""
+    h = r.headers.get("retry-after")
+    if h and h.replace(".", "", 1).isdigit(): return float(h)
+    m = re.search(r'"retryDelay":\s*"([\d.]+)s"', r.text)
+    return float(m.group(1)) if m else None
+
+
 class ProviderError(RuntimeError):
     pass
 
@@ -37,14 +71,23 @@ class Provider:
     async def _post(self, url: str, headers: dict, body: dict) -> dict:
         last = None
         async with httpx.AsyncClient(timeout=120) as client:
-            for attempt in range(3):
+            for attempt in range(5):
+                await limiter(self.name).wait()
                 r = await client.post(url, headers=headers, json=body)
                 if r.status_code == 200:
                     return r.json()
                 last = f"{r.status_code}: {r.text[:400]}"
-                if r.status_code in (429, 500, 502, 503, 504):
+                if r.status_code == 429:
+                    if "PerDay" in r.text or "per day" in r.text.lower():
+                        raise ProviderError(f"{self.name}: daily free quota used up. It resets tomorrow (or add billing / another key).")
+                    wait = _retry_after(r)
+                    if wait is None or wait > 90: wait = 15 * (attempt + 1)
+                    await asyncio.sleep(min(wait, 90) + 1); continue
+                if r.status_code in (500, 502, 503, 504):
                     await asyncio.sleep(2 * (attempt + 1)); continue
                 break
+        if last and last.startswith("429"):
+            raise ProviderError(f"{self.name}: rate limit still hit after retries. Wait a minute and try again, or lower BROFESSOR_RPM.")
         raise ProviderError(f"{self.name} API error {last}")
 
 

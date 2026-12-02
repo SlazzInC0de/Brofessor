@@ -17,7 +17,7 @@ from app.llm.provider import Provider, parse_json
 from app.material.extract import Material, mdir, digest
 from app.material import trace as tracer
 
-MAX_VISION = 8
+MAX_VISION = 6
 
 
 class Topic(BaseModel):
@@ -118,7 +118,7 @@ async def analyze(provider: Provider, m: Material, refresh: bool = False) -> dic
     if cache.is_file() and not refresh:
         return json.loads(cache.read_text(encoding="utf-8"))
     notes: list[str] = []
-    slots = asyncio.Semaphore(3)
+    slots = asyncio.Semaphore(2)
 
     async def one(fig):
         async with slots: return await describe_and_trace(provider, m, fig, notes)
