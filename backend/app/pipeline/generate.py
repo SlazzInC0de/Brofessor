@@ -25,6 +25,25 @@ Level = Literal["Basics", "Standard", "Quick revision"]
 
 class PlanStep(BaseModel):
     id: str; title: str; goal: str; board: str = ""
+    pages: list[int] = []                       # source pages in the uploaded material (Phase 5)
+
+
+@dataclass
+class MaterialCtx:
+    """What the generator needs from an uploaded material (built by main.py from the cached analysis)."""
+    id: str
+    title: str
+    digest: str                                  # page-labelled text for the planner
+    page_text: Callable[[list[int]], str]        # source text for one step's pages
+    figures: list[dict] = field(default_factory=list)   # [{id, page, title, parts, labels, url}]
+    focus: str = ""
+
+    def catalog(self) -> dict[str, set[str]]:
+        """src -> part keys; both the short id the model writes ("fig2") and the served URL are valid srcs."""
+        out = {}
+        for f in self.figures:
+            out[f["id"]] = set(f["parts"]); out[f["url"]] = set(f["parts"])
+        return out
 
 
 class Plan(BaseModel):
@@ -71,9 +90,9 @@ async def _noop(event: str, data: dict) -> None:
     return None
 
 
-def lesson_id(topic: str, level: str, languages: list[str], model: str) -> str:
+def lesson_id(topic: str, level: str, languages: list[str], model: str, material: str = "") -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")[:40] or "lesson"
-    h = hashlib.sha1(f"{topic.strip().lower()}|{level}|{','.join(languages)}|{model}".encode()).hexdigest()[:8]
+    h = hashlib.sha1(f"{topic.strip().lower()}|{level}|{','.join(languages)}|{model}|{material}".encode()).hexdigest()[:8]
     return f"{slug}-{h}"
 
 
@@ -95,10 +114,14 @@ async def _call(provider: Provider, system: str, messages: list[dict], m: Metric
     return c
 
 
-async def make_plan(provider: Provider, topic: str, level: str, m: Metrics) -> Plan:
-    messages = [{"role": "user", "content": f"Topic: {topic}\nLevel: {level}"}]
+async def make_plan(provider: Provider, topic: str, level: str, m: Metrics, mat: MaterialCtx | None = None) -> Plan:
+    system, content = prompts.PLANNER, f"Topic: {topic}\nLevel: {level}"
+    if mat:
+        system = prompts.PLANNER + "\n\n" + prompts.MATERIAL_PLAN_RULES + '\nAdd "pages" to every step object.'
+        content += "\n\n" + prompts.material_context(mat.title, mat.digest, mat.figures)
+    messages = [{"role": "user", "content": content}]
     for attempt in range(config.MAX_REPAIRS + 1):
-        c = await _call(provider, prompts.PLANNER, messages, m, "plan", attempt)
+        c = await _call(provider, system, messages, m, "plan", attempt)
         try:
             plan = Plan.model_validate(parse_json(c.text))
             ids = [s.id for s in plan.steps]
@@ -133,11 +156,20 @@ def _salvage(raw: dict, spec: PlanStep, reg: Registry, layout: str) -> tuple[Ste
 
 
 async def write_step(provider: Provider, plan: Plan, index: int, steps: list[Step], reg: Registry, level: str,
-                     hinglish: bool, layout: str, m: Metrics) -> Step:
+                     hinglish: bool, layout: str, m: Metrics, mat: MaterialCtx | None = None) -> Step:
     spec = plan.steps[index]
     system = prompts.step_writer_system(hinglish)
     previous = [s.narration.en for s in steps]
     user = prompts.step_writer_user(plan.model_dump(), index, reg.describe(), page_state(steps), previous, level)
+    if mat:
+        if mat.figures:
+            system += "\n\n" + prompts.FIGURE_DSL
+            drawn = {src: fid for fid, src in reg.fig_src.items()}
+            user += "\n\nFigures you can redraw:\n" + "\n".join(
+                f'- {f["id"]} "{f["title"]}", parts: {", ".join(f["parts"])}' + (f' (already drawn as "{drawn[f["id"]]}")' if f["id"] in drawn else "")
+                for f in mat.figures)
+        src = mat.page_text(spec.pages)
+        if src: user += f"\n\nSource material for this step (teach from it; keep its definitions and notation):\n{src}"
     messages = [{"role": "user", "content": user}]
     raw: dict = {}
     for attempt in range(config.MAX_REPAIRS + 1):
@@ -157,7 +189,7 @@ async def write_step(provider: Provider, plan: Plan, index: int, steps: list[Ste
             errs = [f"{'.'.join(str(x) for x in er['loc'])}: {er['msg']}" for er in e.errors()[:10]]
         if not errs:
             m.calls[-1].ok = True
-            reg.parts, reg.any_part = probe.parts, probe.any_part
+            reg.parts, reg.any_part, reg.fig_src = probe.parts, probe.any_part, probe.fig_src
             if attempt == 0: m.steps_first_try += 1
             else: m.steps_repaired += 1
             return step
@@ -169,27 +201,39 @@ async def write_step(provider: Provider, plan: Plan, index: int, steps: list[Ste
     return step
 
 
+def _resolve_srcs(step: Step, mat: MaterialCtx | None) -> Step:
+    """The model writes short figure ids ("fig2"); the player needs the URL that serves the traced strokes."""
+    if not mat: return step
+    urls = {f["id"]: f["url"] for f in mat.figures}
+    for a in step.actions:
+        if a.type == "traced_figure" and a.src in urls: a.src = urls[a.src]
+    return step
+
+
 async def generate_lesson(provider: Provider, topic: str, level: str = "Standard", languages: list[str] | None = None,
-                          emit: Emit = _noop) -> tuple[Lesson, Metrics]:
+                          emit: Emit = _noop, material: MaterialCtx | None = None) -> tuple[Lesson, Metrics]:
     languages = languages or ["english"]
     hinglish = "hinglish" in languages
     layout = "classic"
     m = Metrics(); t0 = time.perf_counter()
-    plan = await make_plan(provider, topic, level, m)
-    lid = lesson_id(topic, level, languages, provider.model)
+    mat = material
+    plan = await make_plan(provider, topic, level, m, mat)
+    lid = lesson_id(topic, level, languages, provider.model, f"{mat.id}|{mat.focus}" if mat else "")
     await emit("plan", {"id": lid, "title": plan.title, "subject": plan.subject, "layout": layout, "languages": languages,
+                        "credit": f"From your material: {mat.title}" if mat else None,
                         "teaching_profile": plan.teaching_profile.model_dump(exclude_none=True) if plan.teaching_profile else None,
                         "steps": [{"id": s.id, "title": s.title} for s in plan.steps]})
-    reg, steps = Registry(), []
+    reg, steps = Registry(figures=mat.catalog() if mat else {}), []
     for i in range(len(plan.steps)):
-        step = await write_step(provider, plan, i, steps, reg, level, hinglish, layout, m)
+        step = _resolve_srcs(await write_step(provider, plan, i, steps, reg, level, hinglish, layout, m, mat), mat)
         steps.append(step)
         if i == 0: m.seconds_to_first_step = round(time.perf_counter() - t0, 2)
         await emit("step", {"index": i, "step": dump(step)})
     m.steps_total = len(steps)
     quiz = [q for q in plan.quiz if 0 <= q.answer < len(q.options)][:3] or None
     lesson = Lesson(id=lid, title=plan.title, subject=plan.subject, layout=layout, languages=languages,
+                    credit=f"From your material: {mat.title}" if mat else None,
                     teaching_profile=plan.teaching_profile, steps=steps, quiz=quiz)
-    m.final_errors = check_lesson(lesson)
+    m.final_errors = check_lesson(lesson, figures=mat.catalog() if mat else None)
     m.seconds_total = round(time.perf_counter() - t0, 2)
     return lesson, m

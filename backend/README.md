@@ -42,6 +42,10 @@ topic ─► plan (title, 5-8 step goals, quiz)            validate ─► repai
 |---|---|
 | `GET /api/health` | provider and model |
 | `GET /api/generate?topic=&level=&language=` | Server-Sent Events: `plan`, `step` (one per step), `done`, `error`. Cached topics replay instantly. Rate-limited per IP (`BROFESSOR_RATE_LIMIT`, default 20/hour). |
+| `POST /api/materials` | upload a PDF / PPTX / TXT / MD (multipart `file`) -> analysis: title, subject, summary, `teaching_profile`, `topics` [{title, pages}], `figures` [{id, page, title, parts, labels}]. Cached by file hash and model. |
+| `GET /api/materials/{id}` | the cached analysis |
+| `GET /api/materials/{id}/figures/{fig}.json` / `.png` | traced strokes for the board / the original figure |
+| `GET /api/generate?material=&focus=&level=&language=` | a lesson taught from the material (`focus` = one topic title, empty = all of it) |
 | `GET /api/lessons` | recently generated lessons |
 | `GET /api/lessons/{id}` | one lesson |
 | `GET /api/tts/{lesson}/{lang}/{step}` | narration for one step: `{url, words: [{w, t, d}], duration_ms}`; made once, then cached |
@@ -69,3 +73,14 @@ python ../eval/run_eval.py --provider gemini --limit 10      # real model on the
 python ../eval/run_eval.py --provider gemini --judge         # + LLM-as-judge scores
 ```
 The eval writes `eval/results/<run>/report.md` with: plan valid first try, steps valid first try / after repair / salvaged, actions dropped, time to first step, tokens, cost, judge scores.
+
+## Teach from your material (Phase 5)
+```
+file ─► extract (app/material/extract.py)   pages of text (+ speaker notes), figures: raster images + vector drawing areas
+     ─► analyze (app/material/analyze.py)   text LLM: Teaching Profile + topics with pages
+                                           vision LLM per figure: teachable? title, parts with boxes (0-1000)
+     ─► trace   (app/material/trace.py)     inpaint labels/leader lines, foreground, GrabCut per part box -> outlines + detail strokes
+     ─► generate                             planner gets the material + figure list; each step gets its source pages;
+                                           traced_figure / figure_part allowed only for traced figures (validated)
+```
+Figures need a provider that accepts images (Gemini, or an OpenAI-compatible vision model). Without one, lessons still work and use the templates. Stored in `data/materials/<id>/`.

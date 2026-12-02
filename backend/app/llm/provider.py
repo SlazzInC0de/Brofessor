@@ -3,7 +3,7 @@ One interface over several LLM APIs. Every call returns text plus token usage an
 which the eval harness aggregates. All providers are asked for JSON.
 """
 from __future__ import annotations
-import asyncio, json, os, re, time
+import asyncio, base64, json, os, re, time
 from dataclasses import dataclass
 import httpx
 from app import config
@@ -22,6 +22,7 @@ class ProviderError(RuntimeError):
 
 
 Message = dict  # {"role": "user" | "assistant", "content": str}
+Image = tuple[str, bytes]   # (mime type, bytes), attached to the last user message (vision calls, Phase 5)
 
 
 class Provider:
@@ -30,7 +31,7 @@ class Provider:
     def __init__(self, model: str):
         self.model = model
 
-    async def complete(self, system: str, messages: list[Message], max_tokens: int = 4000) -> Completion:
+    async def complete(self, system: str, messages: list[Message], max_tokens: int = 4000, images: list[Image] | None = None) -> Completion:
         raise NotImplementedError
 
     async def _post(self, url: str, headers: dict, body: dict) -> dict:
@@ -50,14 +51,18 @@ class Provider:
 class OpenAICompatProvider(Provider):
     name = "openai"
 
-    async def complete(self, system, messages, max_tokens=4000):
+    async def complete(self, system, messages, max_tokens=4000, images=None):
         key = os.getenv("OPENAI_API_KEY", "")
         base = config.OPENAI_BASE_URL.rstrip("/")
         if not key and "localhost" not in base: raise ProviderError("OPENAI_API_KEY is not set")
         t = time.perf_counter()
+        msgs = [dict(m) for m in messages]
+        if images:
+            msgs[-1]["content"] = [{"type": "text", "text": msgs[-1]["content"]}] + [
+                {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(b).decode()}"}} for mime, b in images]
         j = await self._post(f"{base}/chat/completions", {"Authorization": f"Bearer {key}", "content-type": "application/json"},
                              {"model": self.model, "max_tokens": max_tokens, "response_format": {"type": "json_object"},
-                              "messages": [{"role": "system", "content": system}] + messages})
+                              "messages": [{"role": "system", "content": system}] + msgs})
         u = j.get("usage", {})
         return Completion(j["choices"][0]["message"]["content"] or "", u.get("prompt_tokens", 0), u.get("completion_tokens", 0), time.perf_counter() - t)
 
@@ -65,11 +70,13 @@ class OpenAICompatProvider(Provider):
 class GeminiProvider(Provider):
     name = "gemini"
 
-    async def complete(self, system, messages, max_tokens=4000):
+    async def complete(self, system, messages, max_tokens=4000, images=None):
         key = os.getenv("GEMINI_API_KEY")
         if not key: raise ProviderError("GEMINI_API_KEY is not set")
         t = time.perf_counter()
         contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]} for m in messages]
+        for mime, b in images or []:
+            contents[-1]["parts"].append({"inline_data": {"mime_type": mime, "data": base64.b64encode(b).decode()}})
         j = await self._post(f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
                              {"x-goog-api-key": key, "content-type": "application/json"},
                              {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
@@ -94,7 +101,7 @@ class ReplayProvider(Provider):
         self.responses = responses
         self.calls: list[tuple[str, list[Message]]] = []
 
-    async def complete(self, system, messages, max_tokens=4000):
+    async def complete(self, system, messages, max_tokens=4000, images=None):
         if len(self.calls) >= len(self.responses):
             raise ProviderError("replay: ran out of recorded responses")
         self.calls.append((system, messages))

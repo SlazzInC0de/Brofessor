@@ -17,6 +17,8 @@ class Registry:
     """What exists on the board so far: element id -> its addressable parts."""
     parts: dict[str, set[str]] = field(default_factory=dict)
     any_part: set[str] = field(default_factory=set)      # elements whose parts can't be enumerated statically (turtle vertices)
+    figures: dict[str, set[str]] = field(default_factory=dict)   # traced figures the lesson may draw: src -> part keys (Phase 5)
+    fig_src: dict[str, str] = field(default_factory=dict)        # drawn figure id -> its src
 
     def describe(self) -> str:
         if not self.parts:
@@ -53,7 +55,7 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
     allowed_regions = REGIONS.get(layout, set())
     for i, a in enumerate(step.actions):
         where = f"step {step.id} action {i} ({a.type})"
-        if generated and a.type not in GENERATABLE:
+        if generated and a.type not in GENERATABLE and not (a.type in ("traced_figure", "figure_part") and reg.figures):
             errs.append(f"{where}: type not allowed for generated lessons"); continue
         region = getattr(a, "region", None)
         if region and region not in allowed_regions and not (region == "title" and layout == "figure-center"):
@@ -75,7 +77,7 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
             if a.id: reg.parts[a.id] = {"title"}
         elif t == "erase":
             if a.target not in reg.parts: errs.append(f'{where}: cannot erase "{a.target}", it does not exist')
-            else: reg.parts.pop(a.target); reg.any_part.discard(a.target)
+            else: reg.parts.pop(a.target); reg.any_part.discard(a.target); reg.fig_src.pop(a.target, None)
         elif t in ("write", "bullet", "side_note", "formula"):
             if a.id: reg.parts[a.id] = set()
         elif t == "tree":
@@ -123,10 +125,20 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
             if not re.search(r"\b(fd|forward|bk|back)\b", a.program, re.I): errs.append(f"{where}: turtle program never moves (use fd/forward)")
             reg.parts[a.id] = set(); reg.any_part.add(a.id)
         elif t == "traced_figure":
-            reg.parts[a.id] = set()
+            if generated and a.src not in reg.figures:
+                errs.append(f'{where}: no traced figure "{a.src}" (available: {", ".join(k for k in reg.figures if "/" not in k)})')
+            elif generated and a.src in reg.fig_src.values():
+                errs.append(f'{where}: figure "{a.src}" is already on the board; refer to its parts instead')
+            reg.parts[a.id] = set(); reg.fig_src[a.id] = a.src
         elif t == "figure_part":
-            if a.figure not in reg.parts: errs.append(f'{where}: figure "{a.figure}" does not exist')
-            else: reg.parts[a.figure].add(a.part)
+            if a.figure not in reg.parts or a.figure not in reg.fig_src: errs.append(f'{where}: figure "{a.figure}" has not been drawn (use traced_figure first)')
+            else:
+                known = reg.figures.get(reg.fig_src[a.figure])
+                if generated and known is not None and a.part not in known:
+                    errs.append(f'{where}: figure "{a.figure}" has no part "{a.part}" (parts: {", ".join(sorted(known))})')
+                elif a.part in reg.parts[a.figure]:
+                    errs.append(f'{where}: part "{a.part}" is already drawn; highlight or label "{a.figure}.{a.part}" instead')
+                else: reg.parts[a.figure].add(a.part)
         elif t == "new_page":
             pass   # references to earlier pages stay valid
     if not step.narration.en.strip():
@@ -136,9 +148,9 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
     return errs
 
 
-def check_lesson(lesson: Lesson, generated: bool = True) -> list[str]:
+def check_lesson(lesson: Lesson, generated: bool = True, figures: dict[str, set[str]] | None = None) -> list[str]:
     errs: list[str] = []
-    reg = Registry()
+    reg = Registry(figures=dict(figures or {}))
     seen = set()
     for s in lesson.steps:
         if s.id in seen: errs.append(f'duplicate step id "{s.id}"')

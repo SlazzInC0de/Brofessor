@@ -6,3 +6,9 @@ python-dotenv==1.2.4
 pyyaml==6.0.2
 pytest==9.1.1
 edge-tts==7.3.1
+python-multipart==0.0.34
+pymupdf==2.2
+python-pptx==1.0.2
+opencv-python-headless==5.1.0.95
+numpy==2.5.3
+scikit-image==0.26.0

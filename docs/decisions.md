@@ -157,4 +157,14 @@ Every significant technical decision goes here: what was chosen, what the option
 - **Fallback chain in the player:** API voice → pre-generated `/audio` files → browser voice. A failure never stops the class.
 - Supersedes the bake-off default in `docs/research/voice.md` for now: Edge for development, Sarvam to be compared before launch.
 
-## D-021: (next decision)
+## D-021: Phase 5: teach from uploaded material, figures redrawn automatically
+- **Upload once, analyse once.** `POST /api/materials` takes a PDF, PPTX, TXT or MD (25 MB, 150 pages). The id is a hash of the file, so the same file is never processed twice; the analysis is cached per model.
+- **Extraction keeps pages.** Text is stored per page / slide (speaker notes included) so every planned step carries `pages` and the step writer gets exactly that source text. Figures: embedded images big enough to be diagrams, plus a render of the drawing area for PDF pages whose diagram is vector art. Logos, icons and flat backgrounds are skipped.
+- **Teaching Profile from the material.** An analyzer call returns title, subject, summary, profile (subject type, content type, level, pace) and 2-8 topics with their pages. The student picks a topic or the whole thing, plus level and language, before the class starts. If the call fails, topics come from the file's own outline: never a dead end.
+- **Figures without hand-picked seeds (replaces the manual step of D-010).** A vision call names each teachable figure's parts and boxes them (0-1000 coordinates); `app/material/trace.py` removes label text and leader lines (inpainting), builds the foreground, segments each part with GrabCut seeded by its box (fallback: foreground in the box) and traces outlines + detail strokes. Output is the same format the digestive sample uses, so the player needed no new template. Line art keeps its lines; only text-sized blobs are removed.
+- **The model may now use `traced_figure` / `figure_part`, but only for traced figures.** It writes the short id (`"src": "fig2"`); the validator checks the figure exists, is drawn once, and that every part key is real; the server rewrites `src` to `/api/materials/<id>/figures/fig2.json`. The player loads figures that arrive mid-stream.
+- **Grounding rules in the prompts:** teach the material's order, definitions and notation; no extra topics. The lesson credit says "From your material: ...".
+- **Degrade, don't fail:** no vision model -> no figures (lesson still uses templates); a figure that traces badly is dropped; a provider error in analysis -> fallback outline.
+- Not yet: scanned PDFs (OCR), images as uploads, SAM for harder figures (docs/research/figure-understanding.md, Level 1 step 3).
+
+## D-022: (next decision)

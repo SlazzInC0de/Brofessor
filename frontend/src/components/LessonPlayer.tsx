@@ -10,10 +10,10 @@ import * as I from './Icons';
 const SPEEDS = [0.9, 1, 1.25, 1.5, 2];
 const PACE: Record<string, number> = { Basics: 0.9, Standard: 1, 'Quick revision': 1.25 };
 
-export interface Source { id?: string; gen?: string; topic?: string; level?: string; lang?: 'english' | 'hinglish' }
+export interface Source { id?: string; gen?: string; topic?: string; material?: string; focus?: string; level?: string; lang?: 'english' | 'hinglish' }
 type Plan = { id: string; title: string }[];
 
-export default function LessonPlayer({ id, gen, topic, level: levelIn, lang: langIn }: Source) {
+export default function LessonPlayer({ id, gen, topic, material, focus, level: levelIn, lang: langIn }: Source) {
   const svgRef = useRef<SVGSVGElement>(null);
   const playerRef = useRef<Player | null>(null);
   const [lesson, setLesson] = useState<LessonT | null>(null);
@@ -40,13 +40,14 @@ export default function LessonPlayer({ id, gen, topic, level: levelIn, lang: lan
     const load = (url: string) => fetch(url).then(r => { if (!r.ok) throw new Error('Lesson not found'); return r.json(); })
       .then(j => { const res = Lesson.safeParse(j); if (!res.success) throw new Error('Invalid lesson: ' + res.error.issues.slice(0, 3).map(i => `${i.path.join('.')}: ${i.message}`).join('; ')); if (!off) setLesson(res.data); })
       .catch(fail);
-    if (topic) {
+    if (topic || material) {
       setGenState('planning');
-      const q = new URLSearchParams({ topic, level: levelIn || 'Standard', language: langIn || 'english' });
+      const q = new URLSearchParams({ level: levelIn || 'Standard', language: langIn || 'english',
+        ...(material ? { material, ...(focus ? { focus } : {}) } : { topic: topic! }) });
       const es = new EventSource(`${API_URL}/api/generate?${q}`);
       es.addEventListener('plan', ev => {
         const d = JSON.parse((ev as MessageEvent).data);
-        const l: LessonT = { id: d.id, title: d.title, subject: d.subject ?? undefined, layout: d.layout ?? 'classic', languages: d.languages ?? ['english'], teaching_profile: d.teaching_profile ?? undefined, steps: [] };
+        const l: LessonT = { id: d.id, title: d.title, subject: d.subject ?? undefined, layout: d.layout ?? 'classic', languages: d.languages ?? ['english'], credit: d.credit ?? undefined, teaching_profile: d.teaching_profile ?? undefined, steps: [] };
         lessonRef.current = l; setPlan(d.steps); setLesson({ ...l }); setGenState('writing');
       });
       es.addEventListener('step', ev => {
@@ -72,7 +73,7 @@ export default function LessonPlayer({ id, gen, topic, level: levelIn, lang: lan
     }
     void load(gen ? `${API_URL}/api/lessons/${encodeURIComponent(gen)}` : `/lessons/${id}.json`);
     return () => { off = true; };
-  }, [id, gen, topic, levelIn, langIn]);
+  }, [id, gen, topic, material, focus, levelIn, langIn]);
 
   // create the player once the board exists (once per lesson id, not on every streamed step)
   useEffect(() => {
@@ -104,7 +105,7 @@ export default function LessonPlayer({ id, gen, topic, level: levelIn, lang: lan
   }, []);
 
   const p = playerRef.current;
-  if (error) return <main className="center-msg"><h1>{topic ? 'Could not create this lesson' : 'Could not open this lesson'}</h1><p>{error}</p><Link href="/">Back to lessons</Link></main>;
+  if (error) return <main className="center-msg"><h1>{topic || material ? 'Could not create this lesson' : 'Could not open this lesson'}</h1><p>{error}</p><Link href="/">Back to lessons</Link></main>;
 
   const steps = lesson?.steps ?? [];
   const outline: { id: string; title: string }[] = plan ?? steps;
@@ -140,8 +141,8 @@ export default function LessonPlayer({ id, gen, topic, level: levelIn, lang: lan
               <svg ref={svgRef} className="board" role="img" aria-label="Whiteboard" />
               {!lesson && genState === 'planning' && (
                 <div className="start"><div className="start-inner torn-page">
-                  <Handwritten text={topic || 'New lesson'} size={32} maxWidth={460} />
-                  <p className="meta">Brofessor is planning your lesson…</p>
+                  <Handwritten text={topic || focus || (material ? 'Your material' : 'New lesson')} size={32} maxWidth={460} />
+                  <p className="meta">{material ? 'Brofessor is reading your material and planning the lesson…' : 'Brofessor is planning your lesson…'}</p>
                   <div className="planning-bar" aria-hidden><span /></div>
                 </div></div>
               )}
@@ -206,7 +207,7 @@ export default function LessonPlayer({ id, gen, topic, level: levelIn, lang: lan
             <button className="ctl" aria-pressed={follow} title="Follow the pen" aria-label="Follow the pen" onClick={() => { setFollow(!follow); p?.setFollow(!follow); }}><I.Target /></button>
             <button className="ctl speed" aria-label="Playback speed" onClick={() => { const n = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; setSpeed(n); p?.setSpeed(n); }}>{speed}x</button>
           </div>
-          <p className="foot">{lesson?.credit ? lesson.credit + ' ' : ''}{topic || gen ? 'Generated by AI from a topic: check important facts. ' : ''}Shortcuts: <kbd>Space</kbd> pause, <kbd>→</kbd> next step. Doubts during class arrive with the live backend (Phase 6).</p>
+          <p className="foot">{lesson?.credit ? lesson.credit + ' ' : ''}{topic || gen || material ? 'Generated by AI: check important facts. ' : ''}Shortcuts: <kbd>Space</kbd> pause, <kbd>→</kbd> next step. Doubts during class arrive with the live backend (Phase 6).</p>
         </div>
 
         {transcript && (

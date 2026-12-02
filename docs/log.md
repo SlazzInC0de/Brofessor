@@ -32,3 +32,8 @@ Format: three lines a day. Done / Blocked on / Next.
 - Done: Phase 4 (D-020). TTS module (Edge neural voices with word timings, Sarvam, fake for tests), `/api/tts` + `/api/audio` with disk cache, background voicing during generation, player uses server audio with word-accurate karaoke and next-step prefetch, fallback to files and browser voice. 21 backend tests; e2e verified with the fake voice.
 - Blocked on: hearing the real Edge voices needs a local run (the build sandbox cannot reach the voice service).
 - Next: listen to English + Hinglish, pick voices and rate; then Phase 5 (PDF/PPT scanning) or Phase 6 (doubt chat).
+
+## Day 6 (2 Dec 2026)
+- Done: Phase 5 (D-021). Upload PDF / PPTX / TXT / MD, per-page extraction with figures (raster + vector areas), analyzer -> Teaching Profile + topics, vision naming + automatic figure tracing (GrabCut per part, labels inpainted), material-grounded planner and step writer, `traced_figure` / `figure_part` open to the model with validation, home page upload + profile card (topic, level, language, figures found). 25 backend tests; e2e verified in the browser with a scripted model (upload -> profile -> lesson with the traced cell figure on the board).
+- Blocked on: real numbers need a vision-capable key run locally (Gemini 2.5 Flash works for both text and vision).
+- Next: try 5 real course PDFs/PPTs, check figure part boxes and tracing quality, then Phase 6 (doubt chat).

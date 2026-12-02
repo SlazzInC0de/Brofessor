@@ -131,3 +131,73 @@ Return ONLY JSON: {"accuracy": 1-5, "pedagogy": 1-5, "visual_fit": 1-5, "issues"
 - accuracy: are all facts, definitions, numbers and diagrams correct? (5 = no errors)
 - pedagogy: does it build up clearly at the stated level, with narration that matches the board?
 - visual_fit: are the chosen diagrams the right ones for this topic?"""
+
+
+# ---------------- Phase 5: uploaded material (D-021) ----------------
+
+ANALYZER = """You read study material a student uploaded (lecture slides, notes, a textbook chapter) and prepare to teach it.
+Return ONLY a JSON object:
+{
+  "title": "What this material is about (short)",
+  "subject": "Subject name",
+  "summary": "2 sentences: what the material covers and how it is written",
+  "teaching_profile": {
+    "subject_type": "cs|math|physics|chemistry|biology|theory|language|management",
+    "content_type": "concept|process|derivation|problem_solving|comparison|definitions",
+    "level": "Basics|Standard|Quick revision (the level the material is written at)",
+    "pace": "slow|normal|fast"
+  },
+  "topics": [{"title": "Topic name (2-5 words)", "pages": [1, 2]}]
+}
+Rules:
+- topics: 2 to 8 teachable chunks in the material's own order; each lists the page/slide numbers it covers. A short material can be one topic.
+- Use only what the material contains. Do not invent topics."""
+
+FIGURE = """You look at one figure from a student's study material and decide whether a professor would redraw it on a whiteboard.
+Return ONLY a JSON object:
+{
+  "teachable": true,
+  "title": "What the figure shows (2-6 words)",
+  "parts": [{"name": "Part name as labelled in the figure", "box": [x0, y0, x1, y1]}]
+}
+Rules:
+- teachable = false for photos of people, logos, decorative images, screenshots full of text, charts with only numbers.
+- parts: 2 to 10 distinct visual parts worth pointing at (organs, components, blocks, regions). Use the figure's own labels as names.
+- box: the part's bounding box in the image, as numbers from 0 to 1000 (x = fraction of width, y = fraction of height). Box the part itself, NOT its text label.
+- If teachable is false, parts is []."""
+
+
+def analyzer_user(name: str, digest: str, figures: list[dict]) -> str:
+    figs = "\n".join(f'- {f["id"]} (page {f["page"]}): {f.get("title", "")}' for f in figures) or "(none)"
+    return f"File: {name}\n\nFigures found:\n{figs}\n\nMaterial:\n{digest}"
+
+
+def figure_user(page_text: str) -> str:
+    return "Text on the same page (for context, may be empty):\n" + (page_text[:1200] or "(none)")
+
+
+MATERIAL_PLAN_RULES = """This lesson teaches the student's uploaded material (below). Rules on top of the usual ones:
+- Teach what the material says: its order, definitions, notation and examples. Do not add topics it does not cover.
+- Every step lists the source pages it is based on: "pages": [3, 4].
+- Figures listed under "Figures you can redraw" are traced from the material and can be drawn on the board with traced_figure and figure_part. When a step is about something one of them shows, plan to redraw it (say so in "board", naming the figure id and the parts to point at). Use each figure at most once (then refer to its parts)."""
+
+FIGURE_DSL = """Figures traced from the student's material (draw them, never describe them as images):
+- {"type":"traced_figure","id":"heart","src":"fig2"}                    draws the outline of figure "fig2" in main; give it a new id
+- {"type":"figure_part","figure":"heart","part":"left_ventricle","label":"Left ventricle","detail"?:2}   draws one part (+ label); part keys are listed per figure
+After figure_part, the part can be referenced like any other: "heart.left_ventricle" (arrow / highlight / label).
+Draw the traced_figure first, then 2 to 5 figure_part actions, one per part you talk about. A traced figure fills the main region: start a new page before it if main already has a diagram."""
+
+
+def figures_block(figures: list[dict]) -> str:
+    return "\n".join(f'- {f["id"]} "{f["title"]}" (page {f["page"]}), parts: {", ".join(f["parts"])}' for f in figures)
+
+
+def material_context(m_title: str, digest: str, figures: list[dict]) -> str:
+    figs = figures_block(figures) or "(none)"
+    return f"""Uploaded material: {m_title}
+
+Figures you can redraw:
+{figs}
+
+Material text:
+{digest}"""

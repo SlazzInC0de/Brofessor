@@ -6,6 +6,7 @@ import { Layout, type RegionName } from '../layout/regions';
 import type { ActionT, LessonT, RefT } from '@/dsl/schema';
 import type { Ctx } from './draw';
 import { runAction } from './actions';
+import { API_URL } from '@/lib/api';
 
 export interface Part { x: number; y: number; r?: number; box?: Box }
 export interface Entity { id: string; g: SVGGElement; box: Box; parts: Record<string, Part>; data?: unknown }
@@ -55,7 +56,18 @@ export class Board {
   async preload() {
     const srcs = new Set<string>();
     for (const s of this.lesson.steps) for (const a of s.actions) if (a.type === 'traced_figure') srcs.add(a.src);
-    await Promise.all([...srcs].map(async src => this.assets.set(src, await (await fetch(src)).json())));
+    await Promise.all([...srcs].map(src => this.asset(src).catch(() => undefined)));
+  }
+
+  /** A figure's traced strokes. Generated lessons point at the API ("/api/materials/..."), samples at /public. */
+  async asset(src: string): Promise<unknown> {
+    if (this.assets.has(src)) return this.assets.get(src);
+    const url = src.startsWith('/api/') ? API_URL + src : src;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`Figure not available: ${src}`);
+    const data = await r.json();
+    this.assets.set(src, data);
+    return data;
   }
 
   reset() {

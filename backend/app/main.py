@@ -3,7 +3,10 @@ Brofessor API.
   GET  /api/health
   GET  /api/lessons                  recently generated lessons
   GET  /api/lessons/{id}             one lesson (Board DSL JSON)
-  GET  /api/generate?topic=&level=&language=   Server-Sent Events: plan, step (one per step), done | error
+  GET  /api/generate?topic=&level=&language=[&material=&focus=]   Server-Sent Events: plan, step (one per step), done | error
+  POST /api/materials                 upload a PDF / PPTX / TXT / MD -> Teaching Profile, topics, traced figures (Phase 5)
+  GET  /api/materials/{id}            the analysis of an uploaded material
+  GET  /api/materials/{id}/figures/{fig}.json|.png   traced strokes for the board | the original figure
   GET  /api/tts/{lesson}/{lang}/{step}        narration audio for a step: {url, words, duration_ms} (made once, cached)
   GET  /api/audio/{lesson}/{lang}/{file}      the cached audio file
 Run: uvicorn app.main:app --reload --port 8000
@@ -12,16 +15,18 @@ from __future__ import annotations
 import asyncio, json, time
 from collections import defaultdict, deque
 from typing import Literal
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from app import config, store, tts
 from app.dsl.schema import dump
 from app.llm.provider import make_provider, ProviderError
-from app.pipeline.generate import generate_lesson, lesson_id
+from app.pipeline.generate import generate_lesson, lesson_id, MaterialCtx
+from app.material import extract
+from app.material.analyze import analyze as analyze_material
 
-app = FastAPI(title="Brofessor API", version="0.4.0")
-app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["GET"], allow_headers=["*"])
+app = FastAPI(title="Brofessor API", version="0.5.0")
+app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["GET", "POST"], allow_headers=["*"])
 
 _hits: dict[str, deque] = defaultdict(deque)
 
@@ -72,6 +77,67 @@ def audio_file(lid: str, lang: str, name: str):
                         headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
+# ---------------- uploaded material (Phase 5, D-021) ----------------
+
+def _analysis_file(mid: str) -> dict | None:
+    """The cached analysis for this material made by the current model."""
+    try: d = extract.mdir(mid)
+    except extract.MaterialError: return None
+    provider = make_provider()
+    from app.material.analyze import _cache_name
+    p = d / _cache_name(provider)
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
+
+@app.post("/api/materials")
+async def upload_material(request: Request, file: UploadFile = File(...)):
+    data = await file.read(extract.MAX_BYTES + 1)
+    try:
+        m = await asyncio.to_thread(extract.ingest, data, file.filename or "upload")
+    except extract.MaterialError as e:
+        raise HTTPException(400, str(e))
+    cached = _analysis_file(m.id)
+    if cached: return cached
+    _rate_limit(request.client.host if request.client else "unknown")
+    try:
+        return await analyze_material(make_provider(), m)
+    except Exception as e:
+        raise HTTPException(502, f"Could not analyse the material: {type(e).__name__}")
+
+
+@app.get("/api/materials/{mid}")
+def get_material(mid: str):
+    a = _analysis_file(mid)
+    if not a: raise HTTPException(404, "Material not found. Upload it again.")
+    return a
+
+
+@app.get("/api/materials/{mid}/figures/{name}")
+def material_figure(mid: str, name: str):
+    import re as _re
+    mt = _re.fullmatch(r"(fig\d{1,3})\.(json|png)", name)
+    try: d = extract.mdir(mid)
+    except extract.MaterialError: mt = None
+    if not mt: raise HTTPException(404, "Figure not found")
+    p = d / ("traced" if mt.group(2) == "json" else "figures") / name
+    if not p.is_file(): raise HTTPException(404, "Figure not found")
+    return FileResponse(p, media_type="application/json" if mt.group(2) == "json" else "image/png",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
+def _material_ctx(mid: str, focus: str) -> tuple[MaterialCtx, str]:
+    m = extract.load(mid); a = _analysis_file(mid)
+    if not m or not a: raise HTTPException(404, "Material not found. Upload it again.")
+    topic = next((t for t in a["topics"] if t["title"].lower() == focus.lower()), None) if focus else None
+    pages = topic["pages"] if topic and topic["pages"] else None
+    figures = [f for f in a["figures"] if not pages or f["page"] in pages]
+    for f in figures: f["url"] = f"/api/materials/{mid}/figures/{f['id']}.json"
+    ctx = MaterialCtx(id=mid, title=a["title"], digest=extract.digest(m, pages, budget=22000),
+                      page_text=lambda ps: extract.digest(m, ps, budget=3500) if ps else "",
+                      figures=figures, focus=focus)
+    return ctx, (topic["title"] if topic else (focus or a["title"]))
+
+
 @app.get("/api/lessons")
 def list_lessons():
     return store.recent()
@@ -90,17 +156,25 @@ def _sse(event: str, data: dict) -> str:
 
 @app.get("/api/generate")
 async def generate(request: Request,
-                   topic: str = Query(..., min_length=3, max_length=200),
+                   topic: str = Query("", max_length=200),
                    level: Literal["Basics", "Standard", "Quick revision"] = "Standard",
-                   language: Literal["english", "hinglish"] = "english"):
+                   language: Literal["english", "hinglish"] = "english",
+                   material: str = Query("", max_length=12),
+                   focus: str = Query("", max_length=120)):
     topic = " ".join(topic.split())
+    mat = None
+    if material:
+        mat, topic = _material_ctx(material, " ".join(focus.split()))
+    elif len(topic) < 3:
+        raise HTTPException(422, "topic must be at least 3 characters")
     languages = ["hinglish", "english"] if language == "hinglish" else ["english"]
     provider = make_provider()
-    lid = lesson_id(topic, level, languages, provider.model)
+    lid = lesson_id(topic, level, languages, provider.model, f"{mat.id}|{mat.focus}" if mat else "")
     cached = store.get(lid)
 
     async def replay_cached():
         yield _sse("plan", {"id": lid, "title": cached["title"], "subject": cached.get("subject"), "layout": cached.get("layout", "classic"),
+                            "credit": cached.get("credit"),
                             "languages": cached.get("languages"), "teaching_profile": cached.get("teaching_profile"),
                             "steps": [{"id": s["id"], "title": s["title"]} for s in cached["steps"]], "cached": True})
         for i, s in enumerate(cached["steps"]):
@@ -129,8 +203,9 @@ async def generate(request: Request,
 
     async def run():
         try:
-            lesson, metrics = await generate_lesson(provider, topic, level, languages, emit)
+            lesson, metrics = await generate_lesson(provider, topic, level, languages, emit, mat)
             store.put(lesson, {"id": lesson.id, "title": lesson.title, "subject": lesson.subject, "topic": topic, "level": level,
+                               "material": {"id": mat.id, "title": mat.title} if mat else None,
                                "languages": languages, "provider": provider.name, "model": provider.model,
                                "steps": len(lesson.steps), "metrics": metrics.to_dict()})
             await queue.put(("done", {"id": lesson.id, "quiz": dump(lesson).get("quiz"),

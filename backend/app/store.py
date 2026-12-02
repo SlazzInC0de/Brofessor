@@ -28,5 +28,5 @@ def recent(limit: int = 20) -> list[dict]:
     out = []
     for m in sorted(DIR.glob("*.meta.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]:
         meta = json.loads(m.read_text(encoding="utf-8"))
-        out.append({k: meta.get(k) for k in ("id", "title", "subject", "topic", "level", "languages", "model", "created", "steps")})
+        out.append({k: meta.get(k) for k in ("id", "title", "subject", "topic", "level", "languages", "model", "created", "steps", "material")})
     return out

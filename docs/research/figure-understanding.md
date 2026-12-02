@@ -34,6 +34,9 @@ Those seeds are exactly what the demo's watershed needed.
 ## Sketch rules still apply (D-008)
 Even with perfect masks, the board shows outlines only. Detail strokes are kept only when the Board Script marks a part `detail: key` (e.g. intestine coils).
 
+## Status (Phase 5, D-021)
+Shipped a lighter Level 1: a vision LLM names parts and gives a **box** per part (instead of OCR + leader-line following), and GrabCut seeded by the box replaces SAM. Works on clean textbook-style figures and block diagrams; next is measuring it on real course figures and adding SAM where GrabCut bleeds.
+
 ## Research checklist
 - [ ] Run SAM 2 on the digestive figure with the demo seeds; compare masks with the watershed output
 - [ ] Run PaddleOCR on the original figure; check label text + boxes

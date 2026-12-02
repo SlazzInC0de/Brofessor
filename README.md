@@ -45,9 +45,10 @@ Stop the class at any moment and type your doubt in the chat. Brofessor answers 
 
 ## 🏛️ Architecture
 ```
-Input (topic / PDF / PPT / photo)
-  -> Content Extractor
-  -> Material Analyzer (LLM)        -> Teaching Profile
+Input (topic / PDF / PPT / notes)
+  -> Content Extractor              -> pages of text + candidate figures
+  -> Material Analyzer (LLM)        -> Teaching Profile + topics
+  -> Figure reader (vision LLM)     -> part names + boxes -> Tracer (OpenCV) -> strokes
   -> Lesson Planner (LLM)
   -> Board Script Generator (LLM)   -> Board DSL (JSON)
   -> Validator + Layout Engine
@@ -67,7 +68,9 @@ uvicorn app.main:app --port 8000
 # 2. frontend (player)
 cd frontend && npm install && npm run dev     # http://localhost:3000
 ```
-Type any topic on the home page: the lesson is planned, written step by step by the LLM, validated, and streamed into the player while it plays. Four hand-written sample lessons work without the backend. Lesson format: `docs/dsl.md`. Backend details: `backend/README.md`.
+Type any topic on the home page, or drop your slides / notes (PDF, PPTX, TXT, MD) on it. For a file, Brofessor shows what it understood first: a Teaching Profile, the topics with their pages and the figures it can redraw; pick one and the class is taught from your material, with its figures traced onto the board. Use a vision-capable model (e.g. Gemini 2.5 Flash) for figure redraw.
+
+The lesson is planned, written step by step by the LLM, validated, and streamed into the player while it plays. Four hand-written sample lessons work without the backend. Lesson format: `docs/dsl.md`. Backend details: `backend/README.md`.
 
 ## 📏 Eval
 ```bash
@@ -79,7 +82,7 @@ Generates a lesson per topic in `eval/topics.yaml` and reports schema validity (
 ```
 Brofessor/
   frontend/      Next.js player + board engine + Board DSL v1 (Phase 1-2)
-  backend/       FastAPI: LLM lesson generation pipeline, SSE streaming (Phase 3)
+  backend/       FastAPI: LLM lesson generation pipeline, SSE streaming (Phase 3), material upload + figure tracing (Phase 5)
   eval/          Eval harness: topic set + metrics report
   samples/       Hand-written Board DSL lectures
   playground/    Standalone experiments and demos
@@ -93,7 +96,7 @@ Brofessor/
 
 ## 🧰 Tech stack
 
-Planned for the full build; the frontend and backend parts in use today are Next.js, TypeScript, SVG, FastAPI and Pydantic.
+Planned for the full build; the parts in use today are Next.js, TypeScript, SVG, FastAPI, Pydantic, PyMuPDF, python-pptx and OpenCV.
 
 Next.js, TypeScript, SVG, rough.js, perfect-freehand, opentype.js, KaTeX, GSAP | FastAPI, Pydantic, PyMuPDF, OpenCV | Sarvam Bulbul TTS (Hinglish, pre-generated per step)
 
@@ -105,7 +108,7 @@ Next.js, TypeScript, SVG, rough.js, perfect-freehand, opentype.js, KaTeX, GSAP |
 | 2 | Smart templates (tree, automaton, flowchart, table) | Done |
 | 3 | LLM lecture generation + eval harness | Done |
 | 4 | Voice (English + Hinglish) + sync | Done |
-| 5 | PDF/PPT scanning + figure redraw | |
+| 5 | PDF/PPT scanning + figure redraw | Done |
 | 6 | Doubts, quiz, notes export, Bro Mode | |
 | 7 | Polish + deploy | |
 

@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/Icons';
 import { Handwritten } from '@/components/Handwritten';
 import { API_URL } from '@/lib/api';
+import { MaterialUpload, type Analysis } from '@/components/MaterialUpload';
 
 interface Entry { id: string; title: string; subject: string; blurb: string; templates: string[]; steps: number }
-interface Generated { id: string; title: string; subject?: string; topic: string; level: string; steps: number; model?: string }
+interface Generated { id: string; title: string; subject?: string; topic: string; level: string; steps: number; model?: string; material?: { id: string; title: string } | null }
 
 const LEVELS = ['Basics', 'Standard', 'Quick revision'];
 const IDEAS = [
@@ -37,13 +38,16 @@ export default function Library() {
     router.push(`/lesson/?${new URLSearchParams({ topic: clean, level, lang })}`);
   };
 
+  const teachMaterial = (a: Analysis, focus: string) =>
+    router.push(`/lesson/?${new URLSearchParams({ material: a.id, ...(focus ? { focus } : {}), level, lang })}`);
+
   return (
     <div className="app paper-bg">
       <header className="top"><span className="logo"><Logo /></span><div className="crumb"><b>Brofessor</b></div></header>
       <main className="library">
         <section className="create">
           <Handwritten text="What do you want to learn?" mark="learn" size={46} maxWidth={760} />
-          <p className="lede">Type any topic. Brofessor plans the lesson, then teaches it on a whiteboard, drawing every diagram stroke by stroke while it writes the next steps.</p>
+          <p className="lede">Type any topic, or upload your slides or notes. Brofessor plans the lesson, then teaches it on a whiteboard, drawing every diagram stroke by stroke while it writes the next steps.</p>
 
           <form onSubmit={e => { e.preventDefault(); create(); }} className="notebook">
             <span className="tape tl" aria-hidden /><span className="tape tr" aria-hidden />
@@ -62,6 +66,8 @@ export default function Library() {
             </div>
           </form>
 
+          <MaterialUpload onTeach={teachMaterial} level={level} setLevel={setLevel} lang={lang} setLang={setLang} />
+
           <div className="stickies" aria-label="Topic ideas">
             <span className="stickies-label">or pick one</span>
             {IDEAS.map(({ t, c }) => (
@@ -77,7 +83,7 @@ export default function Library() {
               <span className="tape" aria-hidden />
               <span className="subject">{l.subject || 'Generated'}</span>
               <b>{l.title}</b>
-              <span className="blurb">From the topic &ldquo;{l.topic}&rdquo;</span>
+              <span className="blurb">{l.material ? <>From your material &ldquo;{l.material.title}&rdquo;</> : <>From the topic &ldquo;{l.topic}&rdquo;</>}</span>
               <span className="tags">{l.level} · {l.steps} steps</span>
             </Link></li>))}
           </ul>

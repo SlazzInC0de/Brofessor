@@ -15,8 +15,7 @@ interface FigState { data: FigureData; T: (p: Pt) => Pt; g: SVGGElement }
 
 /** Fits a traced figure into the region and draws its silhouette. Parts are added with figure_part. */
 export async function drawFigure(b: Board, a: ActionOf<'traced_figure'>, token: number) {
-  const data = b.assets.get(a.src) as FigureData;
-  if (!data) throw new Error(`Figure not preloaded: ${a.src}`);
+  const data = (b.assets.get(a.src) ?? await b.asset(a.src)) as FigureData;   // streamed lessons add figures after preload
   const [bx, by, bw, bh] = data.bbox;
   const f = await b.fit(a.region ?? 'main', bw, bh, token);
   const T = (p: Pt): Pt => [f.x + (p[0] - bx) * f.s, f.y + (p[1] - by) * f.s];
