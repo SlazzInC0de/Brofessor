@@ -46,10 +46,16 @@ export class Player {
     this.raf = requestAnimationFrame(loop);
   }
 
-  /** For streamed lessons: how many steps the plan promises. */
-  setExpected(n: number) { this.expected = n; }
-  /** Append a step that just arrived from the generator. */
+  /** For streamed lessons: how many steps the plan promises. Lowered when generation stops early,
+   *  so the class ends cleanly after the steps that did arrive instead of waiting forever. */
+  setExpected(n: number) {
+    this.expected = n;
+    for (const [i, release] of [...this.waiters]) if (i >= n) { release(); this.waiters.delete(i); }
+    if (this.state.waiting && this.lesson.steps.length >= n) this.emit({ waiting: false });
+  }
+  /** Append the next step that arrived from the generator (in order; a step already here is ignored). */
   addStep(step: LessonT['steps'][number]) {
+    if (this.lesson.steps.some(s => s.id === step.id)) return;
     this.lesson.steps.push(step);
     const i = this.lesson.steps.length - 1;
     this.waiters.get(i)?.(); this.waiters.delete(i);
@@ -82,6 +88,7 @@ export class Player {
           this.emit({ waiting: true, caption: 'Writing the next step…', captionWord: -1 });
           await this.stepReady(i);
           if (token !== clock.run) throw new Stop();
+          if (i >= this.lesson.steps.length) break;          // generation stopped: end with what arrived
           this.emit({ waiting: false });
         }
         const st = this.lesson.steps[i];

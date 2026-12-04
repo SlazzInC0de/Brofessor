@@ -24,9 +24,36 @@ def put(lesson: Lesson, meta: dict) -> None:
 
 
 def recent(limit: int = 20) -> list[dict]:
+    """Public list of recently generated topic lessons. Lessons made from uploaded material are never listed:
+    they are unlisted (reachable only by their unguessable id) and deleted with the material (see purge)."""
     if not DIR.exists(): return []
     out = []
-    for m in sorted(DIR.glob("*.meta.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]:
+    for m in sorted(DIR.glob("*.meta.json"), key=lambda p: p.stat().st_mtime, reverse=True):
         meta = json.loads(m.read_text(encoding="utf-8"))
-        out.append({k: meta.get(k) for k in ("id", "title", "subject", "topic", "level", "languages", "model", "created", "steps", "material")})
+        if meta.get("material"): continue
+        out.append({k: meta.get(k) for k in ("id", "title", "subject", "topic", "level", "languages", "model", "created", "steps")})
+        if len(out) >= limit: break
     return out
+
+
+def purge_material(days: float) -> int:
+    """Delete uploaded material (extracted text, figures, traced strokes) and every lesson and audio file made from it,
+    once older than `days`. Returns how many materials were removed."""
+    import shutil
+    from app import tts
+    from app.material import extract
+    cutoff = time.time() - days * 86400
+    gone = 0
+    if DIR.exists():
+        for m in DIR.glob("*.meta.json"):
+            meta = json.loads(m.read_text(encoding="utf-8"))
+            if meta.get("material") and meta.get("created", 0) < cutoff:
+                lid = meta["id"]
+                _p(lid).unlink(missing_ok=True); m.unlink(missing_ok=True)
+                shutil.rmtree(tts.ROOT / lid, ignore_errors=True)
+    root = extract.root()
+    if root.exists():
+        for d in root.iterdir():
+            if d.is_dir() and d.stat().st_mtime < cutoff:
+                shutil.rmtree(d, ignore_errors=True); gone += 1
+    return gone

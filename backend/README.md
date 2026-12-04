@@ -69,6 +69,15 @@ Every step is spoken by a neural voice made on the server, cached on disk, and p
 - Works for the hand-written samples too (read from `frontend/public/lessons`).
 - `edge` uses the voice service behind Edge's Read Aloud: free and good for a prototype, but unofficial. Use Sarvam or another paid TTS in production.
 
+## Privacy settings
+| Variable | Default | |
+|---|---|---|
+| `BROFESSOR_UPLOADS` | `on` | `off` disables uploads and material routes: use it on any shared/public deployment until there are accounts |
+| `BROFESSOR_RETENTION_DAYS` | `7` | uploaded material and every lesson/audio made from it is deleted after this |
+| `BROFESSOR_RATE_LIMIT` / `BROFESSOR_DOUBT_LIMIT` | `20` / `60` | per IP per hour |
+
+Lessons made from uploaded material never appear in `/api/lessons`.
+
 ## Tests and eval
 ```bash
 python -m pytest -q                                          # schema parity, validator, pipeline, API, TTS (offline)

@@ -197,4 +197,14 @@ Every significant technical decision goes here: what was chosen, what the option
 - Separate rate limit for doubts (`BROFESSOR_DOUBT_LIMIT`, default 60 per hour per IP).
 - Not yet: Bro Mode (an AI student voicing doubts) and "point and ask" (click a part of the board to ask about it).
 
-## D-026: (next decision)
+## D-026: Phase 7 launch hardening, from an external review
+An outside review (8.3/10 as a portfolio project, 6/10 launch readiness) found five real gaps; all were confirmed in the code and fixed:
+- **Upload privacy.** Uploaded material keeps its extracted text and figures on the server (the old privacy policy said otherwise). Now: lessons made from material are never in the public recent list, material and everything derived from it (lessons, audio) is deleted after `BROFESSOR_RETENTION_DAYS` (7, checked on start-up and on every upload), and `BROFESSOR_UPLOADS=off` disables uploads and material routes for shared deployments. The home page hides the upload card when the server has uploads off. PRIVACY.md now describes exactly this. Real per-user ownership waits for accounts.
+- **Live generation stream.** Steps are kept by their SSE index in one place and fed to the player strictly in order, so a cached lesson arriving in one burst, a duplicate event or a late event from an old attempt can never repeat a step. EventSource is closed on any error so it never reconnects into a second generation. If generation fails after some steps, those steps stay playable, the class ends cleanly after them, and an in-player banner offers *Try again* (a fresh attempt that replaces the lesson, never merged with the old one).
+- **Stale doubt answers.** Each open chat is a session; closing it, jumping steps or leaving the lesson ends it. An answer that arrives for an ended session (or another step) only fills in the chat text; it never circles or sketches on the board.
+- **Dependencies.** Next.js 16.5.0 and DOMPurify 3.5.1; `npm audit` is clean and runs in CI.
+- **Honest demo.** *Try a sample class* on the home page; a banner when the backend is offline or in replay demo mode (any topic replays the recorded BST lesson), "Teach me (demo)" on the button and a demo label on the start screen. README opens with the 2-minute demo sequence.
+- **Repeatable checks.** GitHub Actions: pytest, audit, lesson validation, type-check, build, and Playwright browser checks for the four flows above (`e2e/run.sh`).
+- Still open: a live-provider benchmark with a manual teaching review (needs the key, run locally), deployment, accounts.
+
+## D-027: (next decision)

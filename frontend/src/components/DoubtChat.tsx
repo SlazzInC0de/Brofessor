@@ -5,6 +5,7 @@ import * as I from './Icons';
 
 /** One doubt in the class's doubt chat (D-012, D-025). The chat is always English, whatever the narration language. */
 export interface Doubt {
+  key?: number;                // stable id, so a late answer lands on the right question
   q: string;
   step: number;                // step index the class was paused at
   a?: string;
@@ -67,7 +68,7 @@ export function DoubtChat({ doubts, pausedAt, sheetShown, onAsk, onShowSheet, on
           </li>
         )}
         {doubts.map((d, i) => (
-          <Fragment key={i}>
+          <Fragment key={d.key ?? i}>
             <li className="msg me"><p>{d.q}</p></li>
             <li className="msg prof">
               {d.pending ? <p className="thinking" aria-label="Brofessor is thinking">Thinking<span>.</span><span>.</span><span>.</span></p>

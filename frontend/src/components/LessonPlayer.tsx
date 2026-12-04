@@ -32,9 +32,14 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   const [showEnd, setShowEnd] = useState(true);
   const [quiz, setQuiz] = useState<Record<number, number>>({});
   const [plan, setPlan] = useState<Plan | null>(null);          // streamed lessons: the outline arrives first
-  const [genState, setGenState] = useState<'idle' | 'planning' | 'writing' | 'done'>('idle');
-  const pending = useRef<LessonT['steps']>([]);
-  const lessonRef = useRef<LessonT | null>(null);
+  const [genState, setGenState] = useState<'idle' | 'planning' | 'writing' | 'done' | 'stopped'>('idle');
+  const [genError, setGenError] = useState<string | null>(null);  // generation stopped after some steps arrived
+  const [attempt, setAttempt] = useState(0);                     // "Try again" starts a fresh generation
+  const [demo, setDemo] = useState(false);                       // server has no AI key: topics replay a recording
+  // One source of truth for a streamed lesson: steps by their SSE index. The player is fed strictly in order,
+  // so a fast first batch, a duplicate event or a late event from an old attempt can never repeat a step.
+  const streamed = useRef<LessonT['steps']>([]);
+  const fed = useRef(0);
   const voiceId = useRef('');                                    // chosen in the voice menu, applied to every new player
   // doubts (D-012, D-025): the class pauses, the chat answers, a doubt sheet may be sketched over the board
   const [doubts, setDoubts] = useState<Doubt[]>([]);
@@ -44,6 +49,17 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   const sheetSvg = useRef<SVGSVGElement>(null);
   const sheetBoard = useRef<Board | null>(null);
   const resumeAfter = useRef(false);
+  // every open chat is a session; closing it, jumping steps or leaving the lesson ends it, and an answer that
+  // arrives for an ended session only fills in the chat text: it never circles or sketches on the board
+  const doubtSession = useRef(0);
+  const doubtSeq = useRef(0);
+
+  const feed = () => {
+    const p = playerRef.current, arr = streamed.current;
+    let n = 0; while (arr[n]) n++;                               // contiguous steps received so far
+    if (p) while (fed.current < n) p.addStep(arr[fed.current++]);
+    return n;
+  };
 
   // load + validate the lesson (sample file, cached generated lesson, or a live generation stream)
   useEffect(() => {
@@ -53,46 +69,64 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
       .then(j => { const res = Lesson.safeParse(j); if (!res.success) throw new Error('Invalid lesson: ' + res.error.issues.slice(0, 3).map(i => `${i.path.join('.')}: ${i.message}`).join('; ')); if (!off) setLesson(res.data); })
       .catch(fail);
     if (topic || material) {
-      setGenState('planning');
+      streamed.current = []; fed.current = 0;
+      setError(null); setGenError(null); setPlan(null); setLesson(null); setGenState('planning');
       const q = new URLSearchParams({ level: levelIn || 'Standard', language: langIn || 'english',
         ...(material ? { material, ...(focus ? { focus } : {}) } : { topic: topic! }) });
       const es = new EventSource(`${API_URL}/api/generate?${q}`);
+      let planned = 0, finished = false;
       es.addEventListener('plan', ev => {
+        if (off || planned) return;
         const d = JSON.parse((ev as MessageEvent).data);
-        const l: LessonT = { id: d.id, title: d.title, subject: d.subject ?? undefined, layout: d.layout ?? 'classic', languages: d.languages ?? ['english'], credit: d.credit ?? undefined, teaching_profile: d.teaching_profile ?? undefined, steps: [] };
-        lessonRef.current = l; setPlan(d.steps); setLesson({ ...l }); setGenState('writing');
+        planned = d.steps.length;
+        setPlan(d.steps); setGenState('writing');
+        setLesson({ id: d.id, title: d.title, subject: d.subject ?? undefined, layout: d.layout ?? 'classic', languages: d.languages ?? ['english'], credit: d.credit ?? undefined, teaching_profile: d.teaching_profile ?? undefined, steps: [] });
       });
       es.addEventListener('step', ev => {
+        if (off) return;
         const d = JSON.parse((ev as MessageEvent).data);
+        const i = Number(d.index);
+        if (!Number.isInteger(i) || i < 0 || streamed.current[i]) return;      // duplicate or malformed
         const res = Step.safeParse(d.step);
         if (!res.success) return;                       // the backend validates too; skip anything malformed
-        const p = playerRef.current;
-        if (p) p.addStep(res.data); else pending.current.push(res.data);
-        setLesson(l => l ? { ...l, steps: [...(p ? p.lesson.steps : [...l.steps, res.data])] } : l);
+        streamed.current[i] = res.data;
+        const n = feed();
+        setLesson(l => l ? { ...l, steps: streamed.current.slice(0, n) } : l);
       });
       es.addEventListener('done', ev => {
+        if (off) return;
+        finished = true;
         const d = JSON.parse((ev as MessageEvent).data);
-        setGenState('done'); setLesson(l => l ? { ...l, quiz: d.quiz ?? undefined } : l);
-        if (playerRef.current && d.quiz) playerRef.current.lesson.quiz = d.quiz;
+        const n = feed();
+        setGenState('done'); setLesson(l => l ? { ...l, steps: streamed.current.slice(0, n), quiz: d.quiz ?? undefined } : l);
+        if (playerRef.current) { if (d.quiz) playerRef.current.lesson.quiz = d.quiz; if (n < planned) playerRef.current.setExpected(n); }
         es.close();
       });
       es.addEventListener('error', ev => {
+        es.close();                                     // never let EventSource reconnect: that would start a second generation
+        if (off || finished) return;
         const data = (ev as MessageEvent).data;
-        fail(data ? JSON.parse(data).message : `Could not reach the Brofessor API at ${API_URL}. Is the backend running?`);
-        es.close();
+        let msg = `Could not reach the Brofessor API at ${API_URL}. Is the backend running?`;
+        if (data) { try { msg = JSON.parse(data).message || msg; } catch { /* keep the default */ } }
+        const n = feed();
+        if (n === 0) { fail(msg); return; }
+        // keep the class: the steps that arrived stay playable, and the class ends after them
+        setGenError(msg); setGenState('stopped');
+        playerRef.current?.setExpected(n);
       });
       return () => { off = true; es.close(); };
     }
     void load(gen ? `${API_URL}/api/lessons/${encodeURIComponent(gen)}` : `/lessons/${id}.json`);
     return () => { off = true; };
-  }, [id, gen, topic, material, focus, levelIn, langIn]);
+  }, [id, gen, topic, material, focus, levelIn, langIn, attempt]);
 
-  // create the player once the board exists (once per lesson id, not on every streamed step)
+  // create the player once the board exists (once per lesson and attempt, not on every streamed step)
   useEffect(() => {
     if (!lesson || !svgRef.current) return;
-    const p = new Player(svgRef.current, { ...lesson, steps: [...lesson.steps] });
-    if (plan) { p.setExpected(plan.length); pending.current.forEach(st => p.addStep(st)); pending.current = []; }
+    const live = !!(topic || material);
+    const p = new Player(svgRef.current, { ...lesson, steps: live ? [] : [...lesson.steps] });
     playerRef.current = p;
+    if (live && plan) { fed.current = 0; p.setExpected(plan.length); const n = feed(); if (genState === 'stopped' || genState === 'done') p.setExpected(n); }
     p.setVoiceId(voiceId.current);
     setLang(p.lang);
     if (langIn) { p.setLang(langIn); setLang(langIn); }
@@ -101,11 +135,11 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
     p.setFollow(narrow); setFollow(narrow);
     void p.preload();
     // neural narration from the API when it is running and has a voice provider; otherwise the browser voice
-    fetch(`${API_URL}/api/health`).then(r => r.json()).then(h => { if (h?.tts && playerRef.current === p) p.setTtsApi(API_URL); }).catch(() => {});
+    fetch(`${API_URL}/api/health`).then(r => r.json()).then(h => { setDemo(!!h?.demo); if (h?.tts && playerRef.current === p) p.setTtsApi(API_URL); }).catch(() => {});
     const unsub = p.subscribe(setS);
-    return () => { unsub(); p.destroy(); playerRef.current = null; };
+    return () => { unsub(); p.destroy(); playerRef.current = null; doubtSession.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lesson?.id]);
+  }, [lesson?.id, attempt]);
 
   // keyboard: space = pause, right = next step, D = ask a doubt
   const openDoubtRef = useRef(() => {});
@@ -120,7 +154,8 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   }, []);
 
   const p = playerRef.current;
-  if (error) return <main className="center-msg"><h1>{topic || material ? 'Could not create this lesson' : 'Could not open this lesson'}</h1><p>{error}</p><Link href="/">Back to lessons</Link></main>;
+  if (error) return <main className="center-msg"><h1>{topic || material ? 'Could not create this lesson' : 'Could not open this lesson'}</h1><p>{error}</p>
+    <p className="center-actions">{(topic || material) && <button className="primary" onClick={() => setAttempt(a => a + 1)}>Try again</button>}<Link href="/">Back to lessons</Link></p></main>;
 
   const steps = lesson?.steps ?? [];
   const outline: { id: string; title: string }[] = plan ?? steps;
@@ -128,20 +163,20 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   const caption = s?.caption ?? '';
   const words = caption.split(/(\s+)/);
   let wi = -1;
-  const start = (from = 0) => { if (!p) return; closeSheet(); p.unmark(); setDoubtOpen(false); p.setSpeed(PACE[level] ?? speed); setSpeed(PACE[level] ?? speed); setShowEnd(true); setQuiz({}); void p.play(from); };
+  const start = (from = 0) => { if (!p) return; doubtSession.current++; closeSheet(); p.unmark(); setDoubtOpen(false); p.setSpeed(PACE[level] ?? speed); setSpeed(PACE[level] ?? speed); setShowEnd(true); setQuiz({}); void p.play(from); };
 
   // ---- doubts ----
   const stepNow = Math.max(0, s?.step ?? 0);
   const openDoubt = () => {
     if (!p || !lesson) return;
-    if (!doubtOpen) resumeAfter.current = p.holdForDoubt();
+    if (!doubtOpen) { resumeAfter.current = p.holdForDoubt(); doubtSession.current++; }
     setTranscript(false); setDoubtOpen(true);
   };
   openDoubtRef.current = openDoubt;
-  const closeSheet = () => { sheetBoard.current?.destroy(); sheetBoard.current = null; setSheetOn(false); };
+  const closeSheet = () => { if (sheetBoard.current) { sheetBoard.current.clock.run++; sheetBoard.current.destroy(); } sheetBoard.current = null; setSheetOn(false); };
   const drawSheet = async (actions: ActionT[]) => {
     if (!sheetSvg.current || !lesson) return;
-    sheetBoard.current?.destroy();
+    if (sheetBoard.current) { sheetBoard.current.clock.run++; sheetBoard.current.destroy(); }
     const b = new Board(sheetSvg.current, { id: 'doubt', title: 'Doubt', layout: 'classic', languages: ['english'], steps: [] } as LessonT);
     sheetBoard.current = b; setSheetOn(true);
     b.clock.paused = false; b.clock.speed = 1.3;
@@ -150,24 +185,27 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   };
   const ask = async (q: string) => {
     if (!lesson || !p) return;
-    const step = stepNow, history = doubts.filter(d => d.a).slice(-4).map(d => ({ q: d.q, a: d.a! }));
-    const i = doubts.length;
-    setDoubts(ds => [...ds, { q, step, pending: true }]);
-    const put = (d: Partial<Doubt>) => setDoubts(ds => ds.map((x, k) => (k === i ? { ...x, ...d, pending: false } : x)));
+    const step = stepNow, at = p.state.step, sess = doubtSession.current, key = ++doubtSeq.current;
+    const history = doubts.filter(d => d.a).slice(-4).map(d => ({ q: d.q, a: d.a! }));
+    setDoubts(ds => [...ds, { key, q, step, pending: true }]);
+    const put = (d: Partial<Doubt>) => setDoubts(ds => ds.map(x => (x.key === key ? { ...x, ...d, pending: false } : x)));
     try {
       const r = await fetch(`${API_URL}/api/doubt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lesson.id, step, question: q, history }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { put({ err: typeof j.detail === 'string' ? j.detail : 'Could not answer right now. Try again.' }); return; }
       const sheet = (j.sheet ?? []) as ActionT[];
-      const marked = p.mark(j.point_at ?? null);
+      // only touch the board if this chat is still open, on the same player, at the step the doubt was asked
+      const live = sess === doubtSession.current && playerRef.current === p && p.state.step === at;
+      const marked = live ? p.mark(j.point_at ?? null) : false;
       put({ a: j.answer, point: j.point_at, marked, sheet, suggest: j.suggest ?? [] });
-      if (sheet.length) void drawSheet(sheet); else closeSheet();
+      if (live) { if (sheet.length) void drawSheet(sheet); else closeSheet(); }
     } catch {
       put({ err: `Doubts need the Brofessor API (${API_URL}). Start the backend and ask again.` });
     }
   };
   const showSheet = (i: number) => { const d = doubts[i]; if (d?.sheet?.length) void drawSheet(d.sheet); p?.mark(d?.point ?? null); };
   const resolveDoubt = (how: 'clear' | 'never') => {
+    doubtSession.current++;
     setDoubtOpen(false); closeSheet(); p?.unmark();
     if (how === 'never') setDoubts(ds => ds.filter(d => !d.pending));
     if (resumeAfter.current && p?.state.paused && !p.state.done) p.togglePause();
@@ -215,12 +253,20 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
                   <span className="tape" aria-hidden />
                   <Handwritten key={lesson.title} text={lesson.title} size={32} maxWidth={460} />
                   <p className="meta">{[lesson.subject, lesson.teaching_profile?.content_type, `${outline.length} steps`].filter(Boolean).join(', ')}{genState === 'writing' ? `. Writing step ${Math.min(ready + 1, outline.length)} of ${outline.length}…` : ''}</p>
+                  {demo && (topic || material) && <p className="demo-tag">Demo replay: no AI key on this server, so this is a recorded lesson, not one written for your topic.</p>}
                   <ol className="outline">{outline.map((st, i) => <li key={st.id} className={plan && i >= ready ? 'pending' : ''}><span className="num">{i + 1}</span><span className="t">{st.title}</span></li>)}</ol>
                   <div className="start-row"><label id="lvl">Level</label>
                     <div className="lvl" role="group" aria-labelledby="lvl">{Object.keys(PACE).map(l => <button key={l} aria-pressed={level === l} onClick={() => setLevel(l)}>{l}</button>)}</div>
                   </div>
                   <button className="start-btn" disabled={ready < 1} onClick={() => start(0)}><I.Play width={18} height={18} />{ready < 1 ? 'Writing the first step…' : genState === 'writing' ? 'Start now (the rest is being written)' : 'Start lesson'}</button>
                 </div></div>
+              )}
+              {genError && (
+                <div className="gen-stopped" role="alert">
+                  <span><b>Generation stopped after {ready} of {plan?.length ?? ready} steps.</b> {/[.!?]$/.test(genError) ? genError : genError + '.'} You can keep learning from the steps that arrived.</span>
+                  <button onClick={() => setAttempt(a => a + 1)}>Try again</button>
+                  <button className="x" aria-label="Dismiss" onClick={() => setGenError(null)}><I.Close width={16} height={16} /></button>
+                </div>
               )}
               {s && s.pages.length > 1 && (
                 <div className="pages">{s.pages.map((pg, i) => <button key={i} aria-current={pg.viewing} className={pg.live && !s.done ? 'live' : ''} onClick={() => p?.showPage(i)}>{pg.title}{pg.live && !s.done ? ' (live)' : ''}</button>)}</div>

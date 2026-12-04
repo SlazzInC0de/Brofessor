@@ -13,15 +13,29 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-0f172a?logo=fastapi&logoColor=009688)
 ![Pydantic](https://img.shields.io/badge/Pydantic-0f172a?logo=pydantic&logoColor=E92063)
 ![Gemini](https://img.shields.io/badge/Gemini_%7C_OpenAI--compatible-0f172a?logo=googlegemini&logoColor=8E75B2)
+[![CI](https://github.com/SlazzInC0de/Brofessor/actions/workflows/ci.yml/badge.svg)](https://github.com/SlazzInC0de/Brofessor/actions/workflows/ci.yml)
 ![Status](https://img.shields.io/badge/status-in_development-f59e0b)
 
 </div>
 
 ---
 
-**Contents:** [Core rule: drawn, not generated](#️-core-rule-drawn-not-generated) · [Sketch like a professor, not an artist](#️-sketch-like-a-professor-not-an-artist) · [Adaptive teaching](#-adaptive-teaching) · [Doubts mid-lecture](#-doubts-mid-lecture) · [Product references](#-product-references) · [Teaching modes](#-teaching-modes) · [Architecture](#️-architecture) · [Run it](#-run-it) · [Eval](#-eval) · [Folder structure](#-folder-structure) · [Tech stack](#-tech-stack) · [Roadmap](#️-roadmap) · [Security and privacy](#-security-and-privacy)
+**Contents:** [See it in 2 minutes](#-see-it-in-2-minutes) · [Core rule: drawn, not generated](#️-core-rule-drawn-not-generated) · [Sketch like a professor, not an artist](#️-sketch-like-a-professor-not-an-artist) · [Adaptive teaching](#-adaptive-teaching) · [Doubts mid-lecture](#-doubts-mid-lecture) · [Product references](#-product-references) · [Teaching modes](#-teaching-modes) · [Architecture](#️-architecture) · [Run it](#-run-it) · [Eval](#-eval) · [Folder structure](#-folder-structure) · [Tech stack](#-tech-stack) · [Roadmap](#️-roadmap) · [Security and privacy](#-security-and-privacy)
 
 ---
+
+## 👀 See it in 2 minutes
+Open the **binary search tree insertion** sample (home page → *Try a sample class*; it works without an AI key):
+
+1. Brofessor draws the tree and explains, voice and pen in sync.
+2. At step 2, press **D** and type *"Why did 35 go left here?"*. The class pauses.
+3. The answer arrives in the chat, the related node is **circled on the lesson board**, and a small **doubt sheet** sketches the path.
+4. **Yes, resume class** clears the sheet and the class continues where it stopped.
+5. The end screen has a quick quiz with a score, your doubts pinned as cards, and **Save notes as PDF** (every board page, the explanation, your doubts, the quiz).
+
+<p align="center"><img src="docs/assets/demo-doubt.png" width="49%" alt="A doubt answered in the chat with a sketch on the doubt sheet"> <img src="docs/assets/demo-board-mark.png" width="49%" alt="The node the answer is about, circled on the lesson board"></p>
+
+> **Offline / demo mode:** without an AI key the backend runs in `replay` mode and every topic replays one recorded lesson (BST insertion). The home page says so. Real generation, doubts on any lesson and uploads need a key (Gemini works on the free tier).
 
 ## ✏️ Core rule: drawn, not generated
 Nothing is pasted or AI-generated as an image. Every diagram, graph, tree or automaton is drawn stroke by stroke from code. If the source material contains a figure, Brofessor understands it and redraws it on the board.
@@ -70,7 +84,18 @@ cd frontend && npm install && npm run dev     # http://localhost:3000
 ```
 Type any topic on the home page, or drop your slides / notes (PDF, PPTX, TXT, MD) on it. For a file, Brofessor shows what it understood first: a Teaching Profile, the topics with their pages and the figures it can redraw; pick one and the class is taught from your material, with its figures traced onto the board. Use a vision-capable model (e.g. Gemini 3.5 Flash-Lite) for figure redraw.
 
-The lesson is planned, written step by step by the LLM, validated, and streamed into the player while it plays. Four hand-written sample lessons work without the backend. Lesson format: `docs/dsl.md`. Backend details: `backend/README.md`.
+The lesson is planned, written step by step by the LLM, validated, and streamed into the player while it plays. If generation stops half-way, the steps that arrived stay playable and the player offers *Try again*. Four hand-written sample lessons work without the backend. Lesson format: `docs/dsl.md`. Backend details: `backend/README.md`.
+
+**Public deployment:** run with `BROFESSOR_UPLOADS=off` until there are accounts (see [PRIVACY.md](PRIVACY.md)): uploaded material and lessons made from it are unlisted and deleted after `BROFESSOR_RETENTION_DAYS` (7), but anyone with a link can open them.
+
+## ✅ Checks
+Every push runs [CI](.github/workflows/ci.yml): backend tests (pytest, offline replay), `npm audit` (high), lesson validation, type-check, production build, and browser checks (`e2e/run.sh`, Playwright) for the flows that broke before:
+- generation failing half-way (steps that arrived stay playable, retry offered),
+- a cached lesson arriving in one burst (no duplicated steps),
+- a doubt answer arriving after the chat was closed or the class jumped (no stale circle or sketch),
+- the full doubt flow (pause, answer, circle, sheet, resume, recap).
+
+Run them locally: `cd frontend && npm run build`, then `cd e2e && npm ci && npx playwright install chromium && npm test`.
 
 ## 📏 Eval
 ```bash
@@ -110,7 +135,7 @@ Next.js, TypeScript, SVG, rough.js, perfect-freehand, opentype.js, KaTeX, GSAP |
 | 4 | Voice (English + Hinglish) + sync | Done |
 | 5 | PDF/PPT scanning + figure redraw | Done |
 | 6 | Doubts, quiz, notes export, Bro Mode | Doubt chat, quiz score and notes done; Bro Mode next |
-| 7 | Polish + deploy | |
+| 7 | Polish + deploy | Launch hardening done (privacy, stream recovery, CI, honest demo); deploy next |
 
 ## 🔒 Security and privacy
 

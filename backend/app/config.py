@@ -23,6 +23,10 @@ DATA_DIR = Path(os.getenv("BROFESSOR_DATA", str(ROOT / "data")))
 SAMPLES_DIR = Path(os.getenv("BROFESSOR_SAMPLES", str(ROOT.parent / "frontend" / "public" / "lessons")))
 MAX_REPAIRS = int(os.getenv("BROFESSOR_MAX_REPAIRS", "2"))
 RATE_LIMIT_PER_HOUR = int(os.getenv("BROFESSOR_RATE_LIMIT", "20"))
+# Uploads (Phase 5) keep extracted text and figures on the server. Turn them off on a shared/public deployment
+# until there are accounts; material and the lessons made from it are deleted after RETENTION_DAYS.
+UPLOADS = os.getenv("BROFESSOR_UPLOADS", "on").lower() not in ("off", "0", "false", "no")
+RETENTION_DAYS = float(os.getenv("BROFESSOR_RETENTION_DAYS", "7"))
 DOUBTS_PER_HOUR = int(os.getenv("BROFESSOR_DOUBT_LIMIT", "60"))
 
 # USD per 1M tokens, for cost estimates in the eval report (set to your model's prices)

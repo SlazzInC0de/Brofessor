@@ -50,7 +50,18 @@ def _rate_limit(ip: str, hits: dict[str, deque] | None = None, limit: int | None
 @app.get("/api/health")
 def health():
     t = tts.make_tts()
-    return {"ok": True, "provider": config.PROVIDER, "model": config.MODEL, "tts": t.name if t else None}
+    return {"ok": True, "provider": config.PROVIDER, "model": config.MODEL, "tts": t.name if t else None,
+            "uploads": config.UPLOADS, "demo": config.PROVIDER == "replay"}
+
+
+@app.on_event("startup")
+def _cleanup() -> None:
+    store.purge_material(config.RETENTION_DAYS)
+
+
+def _uploads_on() -> None:
+    if not config.UPLOADS:
+        raise HTTPException(403, "Uploads are turned off on this server. Try a topic or one of the sample classes.")
 
 
 LIVE: dict[str, dict] = {}     # lessons still being generated: their steps can be voiced before the lesson is stored
@@ -139,6 +150,8 @@ def _analysis_file(mid: str) -> dict | None:
 
 @app.post("/api/materials")
 async def upload_material(request: Request, file: UploadFile = File(...)):
+    _uploads_on()
+    store.purge_material(config.RETENTION_DAYS)
     data = await file.read(extract.MAX_BYTES + 1)
     try:
         m = await asyncio.to_thread(extract.ingest, data, file.filename or "upload")
@@ -155,6 +168,7 @@ async def upload_material(request: Request, file: UploadFile = File(...)):
 
 @app.get("/api/materials/{mid}")
 def get_material(mid: str):
+    _uploads_on()
     a = _analysis_file(mid)
     if not a: raise HTTPException(404, "Material not found. Upload it again.")
     return a
@@ -162,6 +176,7 @@ def get_material(mid: str):
 
 @app.get("/api/materials/{mid}/figures/{name}")
 def material_figure(mid: str, name: str):
+    _uploads_on()
     import re as _re
     mt = _re.fullmatch(r"(fig\d{1,3})\.(json|png)", name)
     try: d = extract.mdir(mid)
@@ -213,6 +228,7 @@ async def generate(request: Request,
     topic = " ".join(topic.split())
     mat = None
     if material:
+        _uploads_on()
         mat, topic = _material_ctx(material, " ".join(focus.split()))
     elif len(topic) < 3:
         raise HTTPException(422, "topic must be at least 3 characters")
