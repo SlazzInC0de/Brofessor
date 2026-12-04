@@ -65,3 +65,12 @@ def test_security_headers_on_api_and_stream(monkeypatch):
     c = TestClient(m.app)
     h = c.get("/api/health").headers
     assert h["x-content-type-options"] == "nosniff" and h["x-frame-options"] == "DENY"
+
+
+def test_health_reports_missing_samples(monkeypatch, tmp_path):
+    import app.main as m
+    c = TestClient(m.app)
+    assert c.get("/api/health").json()["samples"] is True
+    monkeypatch.setattr(m.config, "SAMPLES_DIR", tmp_path)            # e.g. a deploy rooted at backend/
+    assert c.get("/api/health").json()["samples"] is False
+    assert c.post("/api/doubt", json={"lesson": "bst-insertion", "step": 0, "question": "why?"}).status_code == 404

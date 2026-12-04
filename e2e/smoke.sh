@@ -7,6 +7,7 @@ ok()   { echo "  ok    $1"; }
 bad()  { echo "  FAIL  $1"; fails=$((fails+1)); }
 echo "API $API"
 h=$(curl -s --max-time 90 "$API/api/health") && echo "$h" | grep -q '"ok":true' && ok "health: $h" || bad "health"
+echo "$h" | grep -q '"samples":true' && ok "API can read the sample lessons" || bad "API cannot read frontend/public/lessons (deployed with the wrong root?)"
 echo "$h" | grep -q '"uploads":false' && ok "uploads are off (public deployment)" || bad "uploads should be off on a public deployment"
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -F "file=@README.md" "$API/api/materials"); [ "$code" = 403 ] && ok "upload refused (403)" || bad "upload returned $code"
 acao=$(curl -s -D - -o /dev/null -H "Origin: $WEB" "$API/api/health" | tr -d '\r' | grep -i '^access-control-allow-origin' || true)

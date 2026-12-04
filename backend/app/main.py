@@ -86,7 +86,8 @@ def client_ip(request: Request) -> str:
 def health():
     t = tts.make_tts()
     return {"ok": True, "provider": config.PROVIDER, "model": config.MODEL, "tts": t.name if t else None,
-            "uploads": config.UPLOADS, "demo": config.PROVIDER == "replay"}
+            "uploads": config.UPLOADS, "demo": config.PROVIDER == "replay",
+            "samples": (config.SAMPLES_DIR / "bst-insertion.json").is_file()}   # false = deployed without frontend/public/lessons
 
 
 def _uploads_on() -> None:

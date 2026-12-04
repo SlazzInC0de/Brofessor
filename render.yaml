@@ -1,13 +1,18 @@
-# One-click deploy on Render (free plan): Dashboard -> New -> Blueprint -> pick this repo.
-# You will be asked for GEMINI_API_KEY. Everything else is set here. See docs/deploy.md.
+# Deploy on Render (free plan): Dashboard -> New -> Blueprint -> pick this repo. See docs/deploy.md.
+# You are asked for 3 values: GEMINI_API_KEY, and the two public URLs (each service's https://<name>.onrender.com).
+# The URLs are not wired with fromService on purpose: its "host" is the private-network name, which a browser
+# (and a static site) cannot reach.
 services:
   - type: web
     name: brofessor-api
     runtime: python
     plan: free
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # repo root, not backend/: the API reads the sample lessons in frontend/public/lessons (doubts on samples,
+    # few-shot examples in the prompts), and Render leaves files outside rootDir out of the service
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    buildFilter:
+      paths: [backend/**, frontend/public/lessons/**, render.yaml]
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
@@ -26,11 +31,8 @@ services:
         value: "10"
       - key: BROFESSOR_DOUBT_LIMIT
         value: "40"
-      - key: BROFESSOR_CORS
-        fromService:
-          type: web
-          name: brofessor
-          property: host
+      - key: BROFESSOR_CORS             # the site's public origin, e.g. https://brofessor.onrender.com
+        sync: false
 
   - type: web
     name: brofessor
@@ -51,8 +53,5 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: NEXT_PUBLIC_API_URL
-        fromService:
-          type: web
-          name: brofessor-api
-          property: host
+      - key: NEXT_PUBLIC_API_URL        # the API's public URL, e.g. https://brofessor-api.onrender.com (baked in at build)
+        sync: false
