@@ -104,12 +104,14 @@ def _salvage(reply: DoubtReply, reg: Registry) -> tuple[DoubtReply, int]:
     return reply.model_copy(update={"point_at": point, "sheet": kept}), dropped
 
 
-async def answer_doubt(provider: Provider, lesson: dict, step_index: int, question: str, history: list[Turn]) -> DoubtResult:
+async def answer_doubt(provider: Provider, lesson: dict, step_index: int, question: str, history: list[Turn],
+                      focus: str | None = None) -> DoubtResult:
     step_index = max(0, min(step_index, len(lesson.get("steps", [])) - 1))
     reg, steps = board_registry(lesson, step_index)
+    if focus and _ref_ok(reg, focus): focus = None          # point-and-ask: only something actually on the board
     said = "\n".join(f"{i + 1}. {s.title}: {s.narration.en}" for i, s in enumerate(steps))
     user = prompts.doubt_user(lesson.get("title", ""), lesson.get("subject") or "", said, reg.describe(),
-                              steps[-1].title if steps else "", [t.model_dump() for t in history], question)
+                              steps[-1].title if steps else "", [t.model_dump() for t in history], question, focus)
     messages = [{"role": "user", "content": user}]
     res = DoubtResult("", None, [], [])
     reply: DoubtReply | None = None

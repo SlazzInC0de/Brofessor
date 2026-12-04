@@ -150,6 +150,7 @@ class DoubtIn(BaseModel):
     step: int = Field(ge=0, le=50)
     question: str = Field(min_length=2, max_length=500)
     history: list[Turn] = Field(default_factory=list, max_length=8)
+    focus: str | None = Field(default=None, max_length=80, pattern=r"^[A-Za-z0-9_\-]+(\.[A-Za-z0-9_\-<>. ]+)?$")   # point-and-ask
 
 
 @app.post("/api/doubt")
@@ -159,7 +160,7 @@ async def doubt(request: Request, body: DoubtIn):
     _rate_limit(client_ip(request), _doubt_hits, config.DOUBTS_PER_HOUR,
                 "Too many doubts from this address in the last hour. Try again later.")
     try:
-        res = await answer_doubt(make_provider(), lesson, body.step, " ".join(body.question.split()), body.history)
+        res = await answer_doubt(make_provider(), lesson, body.step, " ".join(body.question.split()), body.history, body.focus)
     except ProviderError as e:
         raise HTTPException(503, str(e))
     except Exception as e:                                       # never leak a stack trace to the client

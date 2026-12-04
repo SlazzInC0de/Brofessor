@@ -28,4 +28,5 @@ api "$TMP/short.json" 0.3;          node "$HERE/harden.js" stopped
 api "$FIX/bst-replay.json" 0.05;    node "$HERE/harden.js" cached
 api "$FIX/doubt-replay.json" 2;     node "$HERE/harden.js" stale
 api "$FIX/doubt-replay.json" 0.8;   node "$HERE/harden.js" doubt
+node "$HERE/harden.js" point
 echo "All browser checks passed."

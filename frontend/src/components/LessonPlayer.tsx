@@ -53,6 +53,10 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   // arrives for an ended session only fills in the chat text: it never circles or sketches on the board
   const doubtSession = useRef(0);
   const doubtSeq = useRef(0);
+  // point-and-ask: what the student tapped on the board, and what the pointer is over right now
+  const [pointed, setPointed] = useState<{ ref: string; label: string } | null>(null);
+  const [hover, setHover] = useState<{ x: number; y: number; label: string } | null>(null);
+  const hoverRaf = useRef(0);
 
   const feed = () => {
     const p = playerRef.current, arr = streamed.current;
@@ -166,7 +170,7 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   const caption = s?.caption ?? '';
   const words = caption.split(/(\s+)/);
   let wi = -1;
-  const start = (from = 0) => { if (!p) return; doubtSession.current++; closeSheet(); p.unmark(); setDoubtOpen(false); p.setSpeed(PACE[level] ?? speed); setSpeed(PACE[level] ?? speed); setShowEnd(true); setQuiz({}); void p.play(from); };
+  const start = (from = 0) => { if (!p) return; doubtSession.current++; setPointed(null); closeSheet(); p.unmark(); setDoubtOpen(false); p.setSpeed(PACE[level] ?? speed); setSpeed(PACE[level] ?? speed); setShowEnd(true); setQuiz({}); void p.play(from); };
 
   // ---- doubts ----
   const stepNow = Math.max(0, s?.step ?? 0);
@@ -190,10 +194,11 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
     if (!lesson || !p) return;
     const step = stepNow, at = p.state.step, sess = doubtSession.current, key = ++doubtSeq.current;
     const history = doubts.filter(d => d.a).slice(-4).map(d => ({ q: d.q, a: d.a! }));
-    setDoubts(ds => [...ds, { key, q, step, pending: true }]);
+    const about = pointed; setPointed(null);
+    setDoubts(ds => [...ds, { key, q, step, about: about?.label, pending: true }]);
     const put = (d: Partial<Doubt>) => setDoubts(ds => ds.map(x => (x.key === key ? { ...x, ...d, pending: false } : x)));
     try {
-      const r = await fetch(`${API_URL}/api/doubt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lesson.id, step, question: q, history }) });
+      const r = await fetch(`${API_URL}/api/doubt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lesson.id, step, question: q, history, ...(about ? { focus: about.ref } : {}) }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { put({ err: typeof j.detail === 'string' ? j.detail : 'Could not answer right now. Try again.' }); return; }
       const sheet = (j.sheet ?? []) as ActionT[];
@@ -209,12 +214,27 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   const showSheet = (i: number) => { const d = doubts[i]; if (d?.sheet?.length) void drawSheet(d.sheet); p?.mark(d?.point ?? null); };
   const resolveDoubt = (how: 'clear' | 'never') => {
     doubtSession.current++;
-    setDoubtOpen(false); closeSheet(); p?.unmark();
+    setDoubtOpen(false); setPointed(null); closeSheet(); p?.unmark();
     if (how === 'never') setDoubts(ds => ds.filter(d => !d.pending));
     if (resumeAfter.current && p?.state.paused && !p.state.done) p.togglePause();
     resumeAfter.current = false;
   };
   const answered = doubts.filter(d => d.a);
+  const pointAt = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (!p || !s?.started || sheetOn) return;
+    const hit = p.pick(e.clientX, e.clientY);
+    if (!hit) return;
+    openDoubt(); setPointed(hit); setHover(null); p.mark(hit.ref);
+  };
+  const hoverAt = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType !== 'mouse' || !p || !s?.started || sheetOn) return;
+    const { clientX, clientY } = e, host = e.currentTarget.parentElement!.getBoundingClientRect();
+    cancelAnimationFrame(hoverRaf.current);
+    hoverRaf.current = requestAnimationFrame(() => {
+      const hit = p.pick(clientX, clientY);
+      setHover(hit ? { x: clientX - host.left, y: clientY - host.top, label: hit.label } : null);
+    });
+  };
   const saveNotes = () => { if (p) setNotes(p.snapshots()); setTimeout(() => window.print(), 60); };
 
   return (
@@ -241,7 +261,9 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
         <div className="stage">
           <div className="card">
             <div className="surface">
-              <svg ref={svgRef} className="board" role="img" aria-label="Whiteboard" />
+              <svg ref={svgRef} className={'board' + (hover ? ' pickable' : '')} role="img" aria-label="Whiteboard. Click any part of a diagram to ask a doubt about it."
+                onClick={pointAt} onPointerMove={hoverAt} onPointerLeave={() => setHover(null)} />
+              {hover && <span className="pick-tag" style={{ left: hover.x + 14, top: hover.y + 14 }}>Ask about {hover.label}</span>}
               <svg ref={sheetSvg} className={'board doubt-sheet' + (sheetOn ? ' on' : '')} role="img" aria-label="Doubt sheet" aria-hidden={!sheetOn} />
               {sheetOn && <div className="sheet-tag"><span>Doubt sheet</span><button onClick={closeSheet}>Back to the lesson board</button></div>}
               {!lesson && genState === 'planning' && (
@@ -324,11 +346,12 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
             <button className="ctl" aria-pressed={follow} title="Follow the pen" aria-label="Follow the pen" onClick={() => { setFollow(!follow); p?.setFollow(!follow); }}><I.Target /></button>
             <button className="ctl speed" aria-label="Playback speed" onClick={() => { const n = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; setSpeed(n); p?.setSpeed(n); }}>{speed}x</button>
           </div>
-          <p className="foot">{lesson?.credit ? lesson.credit + ' ' : ''}{topic || gen || material ? 'Generated by AI: check important facts. ' : ''}Shortcuts: <kbd>Space</kbd> pause, <kbd>→</kbd> next step, <kbd>D</kbd> ask a doubt.</p>
+          <p className="foot">{lesson?.credit ? lesson.credit + ' ' : ''}{topic || gen || material ? 'Generated by AI: check important facts. ' : ''}Shortcuts: <kbd>Space</kbd> pause, <kbd>→</kbd> next step, <kbd>D</kbd> ask a doubt, or click any part of a diagram to ask about it.</p>
         </div>
 
         {doubtOpen && lesson && (
           <DoubtChat doubts={doubts} pausedAt={s?.started ? `step ${stepNow + 1}: ${outline[stepNow]?.title ?? ''}` : 'the start'} sheetShown={sheetOn}
+            focus={pointed} onClearFocus={() => { setPointed(null); p?.unmark(); }}
             onAsk={q => void ask(q)} onShowSheet={showSheet} onResolve={resolveDoubt} />
         )}
         {transcript && !doubtOpen && (

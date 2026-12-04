@@ -207,4 +207,11 @@ An outside review (8.3/10 as a portfolio project, 6/10 launch readiness) found f
 - **Repeatable checks.** GitHub Actions: pytest, audit, lesson validation, type-check, build, and Playwright browser checks for the four flows above (`e2e/run.sh`).
 - Still open: a live-provider benchmark with a manual teaching review (needs the key, run locally), deployment, accounts.
 
-## D-027: (next decision)
+## D-027: Point-and-ask
+- Click (or tap) any part of a diagram on the live board to ask about it: a tree node, an array cell, a table cell or row, an automaton state or transition, a flowchart box, a turtle vertex, a figure part, or a whole diagram/note. Something a chat window cannot do.
+- The player hit-tests the click against what is registered on the live page (parts first, then the smallest diagram that contains the point) and names it for people ("node 35", "row 2, column 1", "transition q0 → q1", a flowchart box by its text). On a mouse, hovering shows "Ask about …".
+- The click pauses the class, opens the doubt chat with that part circled in red, and offers quick questions ("Why is this here?", "What does this mean?", "What happens to this next?").
+- The reference goes to `/api/doubt` as `focus` (pattern-checked, then validated against the replayed board like any pointer; ignored if it is not on the board) and the model is told the doubt is about it.
+- Browser check `point`: sweeps the board with the mouse until it finds a tree node, clicks it, and checks the pause, the circle, the chat prompt and the `focus` sent to the API.
+
+## D-028: (next decision)

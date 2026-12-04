@@ -1,5 +1,5 @@
 // Browser regression checks (Phase 7). Run through run.sh, which starts the servers for each scenario.
-// node harden.js <scenario>   scenarios: stopped | cached | stale | doubt
+// node harden.js <scenario>   scenarios: stopped | cached | stale | doubt | point
 const { chromium } = require('playwright');
 const OUT = __dirname + '/shots/';
 require('fs').mkdirSync(OUT, { recursive: true });
@@ -84,6 +84,36 @@ const scen = process.argv[2];
     await runToEnd(); await p.waitForSelector('.end');
     out.recap = await p.$$eval('.recap-card', n => n.length);
   }
+  if (scen === 'point') {
+    const bodies = [];
+    p.on('request', r => { if (r.url().endsWith('/api/doubt')) bodies.push(JSON.parse(r.postData() || '{}')); });
+    await p.goto(WEB + '/lesson/?id=bst-insertion');
+    await p.waitForSelector('.start-btn:not([disabled])'); await play();
+    await p.waitForFunction(() => (document.querySelector('.step-name')?.textContent || '').startsWith('2/'), null, { timeout: 30000 });
+    await p.waitForTimeout(800);
+    // sweep the board with the mouse until the hover tag names a tree node
+    const box = await p.$eval('svg.board:not(.doubt-sheet)', e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+    let target = null;
+    for (let gy = 0.12; gy < 0.6 && !target; gy += 0.025) for (let gx = 0.03; gx < 0.5 && !target; gx += 0.012) {
+      const x = box.x + box.w * gx, y = box.y + box.h * gy;
+      await p.mouse.move(x, y); await p.waitForTimeout(16);
+      const t = await p.$eval('.pick-tag', e => e.textContent).catch(() => null);
+      if (t && /node \d+/.test(t)) target = { x, y, t };
+    }
+    out.hoverTag = target?.t;
+    if (target) {
+      await p.mouse.click(target.x, target.y);
+      await p.waitForSelector('.side-panel.doubt');
+      out.paused = await p.getAttribute('.ctl.play', 'aria-label');
+      out.circled = await p.$$eval('.doubt-mark', n => n.length);
+      out.prompt = await p.textContent('.chat-empty p');
+      await p.click('.chat-empty .chips button >> nth=0');
+      await p.waitForSelector('.resolve', { timeout: 15000 });
+      out.about = await p.textContent('.msg.me .about');
+      out.sentFocus = bodies[0]?.focus;
+      await p.screenshot({ path: OUT + 'point.png' });
+    }
+  }
   out.errs = errs;
   console.log(JSON.stringify(out));
   await b.close();
@@ -91,6 +121,7 @@ const scen = process.argv[2];
     stopped: o => o.startEnabled && o.ended && o.retryButton && o.stepsSeen.length === 2 && /stopped after 2 of 6/.test(o.banner),
     cached: o => o.segments === 6 && o.outline === 6 && o.transcriptItems === 6 && o.stepsSeen.length === 6,
     stale: o => o.marksAfterClose === 0 && !o.sheetAfterClose && o.marksAfterJump === 0 && !o.sheetAfterJump && o.normalSheet,
+    point: o => /node \d+/.test(o.hoverTag || '') && o.paused === 'Play' && o.circled === 1 && /node \d+/.test(o.prompt) && /^About node \d+$/.test(o.about) && /^t1\.\d+$/.test(o.sentFocus || ''),
     doubt: o => o.pausedOnOpen === 'Play' && o.marked === 1 && o.sheetOn && o.resumed === 'Pause' && o.marksAfter === 0 && o.recap === 1,
   }[scen];
   if (!expect || !expect(out) || errs.length) { console.error('FAIL', scen); process.exit(1); }

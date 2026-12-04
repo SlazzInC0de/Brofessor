@@ -247,11 +247,13 @@ Return ONLY a JSON object:
 Rules: never invent board elements, never give coordinates, no images, no emojis."""
 
 
-def doubt_user(title: str, subject: str, said: str, board: str, current: str, history: list[dict], question: str) -> str:
+def doubt_user(title: str, subject: str, said: str, board: str, current: str, history: list[dict], question: str,
+               focus: str | None = None) -> str:
     h = "\n".join(f"Student: {t['q']}\nYou: {t['a']}" for t in history[-4:])
     return (f"Lesson: {title}{f' ({subject})' if subject else ''}\n"
             f"Taught so far (step: narration):\n{said or '(class just started)'}\n\n"
             f"The student paused during: {current or 'the start'}\n"
             f"On the lesson board now: {board}\n\n"
             + (f"Earlier in this doubt chat:\n{h}\n\n" if h else "")
+            + (f'The student tapped "{focus}" on the board: the doubt is about that element. Use it as point_at unless the answer is about something else.\n' if focus else "")
             + f"Student's doubt: {question}")

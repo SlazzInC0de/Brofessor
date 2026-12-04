@@ -8,6 +8,7 @@ export interface Doubt {
   key?: number;                // stable id, so a late answer lands on the right question
   q: string;
   step: number;                // step index the class was paused at
+  about?: string;              // point-and-ask: what the student tapped ("node 35")
   a?: string;
   point?: string | null;       // reference circled on the lesson board
   marked?: boolean;            // the pointer was actually drawn (the part is on the live page)
@@ -18,6 +19,7 @@ export interface Doubt {
 }
 
 const STARTERS = ['Explain this step again, more simply', 'Give me a small example', 'Why does this work?'];
+const ABOUT = ['Why is this here?', 'What does this mean?', 'What happens to this next?'];
 
 /** *keyword* -> bold blue, !warning! -> red, the same markup the board uses. */
 export function Rich({ text }: { text: string }) {
@@ -31,12 +33,14 @@ interface Props {
   doubts: Doubt[];
   pausedAt: string;                         // "Step 2: Insert 35"
   sheetShown: boolean;
+  focus: { ref: string; label: string } | null;   // the part of the board the next doubt is about
+  onClearFocus: () => void;
   onAsk: (q: string) => void;
   onShowSheet: (i: number) => void;
   onResolve: (how: 'clear' | 'never') => void;
 }
 
-export function DoubtChat({ doubts, pausedAt, sheetShown, onAsk, onShowSheet, onResolve }: Props) {
+export function DoubtChat({ doubts, pausedAt, sheetShown, focus, onClearFocus, onAsk, onShowSheet, onResolve }: Props) {
   const [text, setText] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -44,7 +48,7 @@ export function DoubtChat({ doubts, pausedAt, sheetShown, onAsk, onShowSheet, on
   const busy = !!last?.pending;
   const answered = !!last?.a && !busy;
 
-  useEffect(() => { input.current?.focus(); }, []);
+  useEffect(() => { input.current?.focus(); }, [focus]);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' }); }, [doubts]);
 
   const send = (q = text) => {
@@ -63,13 +67,13 @@ export function DoubtChat({ doubts, pausedAt, sheetShown, onAsk, onShowSheet, on
       <ol className="chat" ref={list} aria-live="polite">
         {doubts.length === 0 && (
           <li className="chat-empty">
-            <p>Stuck on something? Type it here. The class waits until your doubt is clear.</p>
-            <div className="chips">{STARTERS.map(t => <button key={t} type="button" onClick={() => send(t)}>{t}</button>)}</div>
+            <p>{focus ? <>Ask anything about <b>{focus.label}</b>, circled on the board.</> : <>Stuck on something? Type it here, or click any part of a diagram. The class waits until your doubt is clear.</>}</p>
+            <div className="chips">{(focus ? ABOUT : STARTERS).map(t => <button key={t} type="button" onClick={() => send(t)}>{t}</button>)}</div>
           </li>
         )}
         {doubts.map((d, i) => (
           <Fragment key={d.key ?? i}>
-            <li className="msg me"><p>{d.q}</p></li>
+            <li className="msg me">{d.about && <span className="about">About {d.about}</span>}<p>{d.q}</p></li>
             <li className="msg prof">
               {d.pending ? <p className="thinking" aria-label="Brofessor is thinking">Thinking<span>.</span><span>.</span><span>.</span></p>
                 : d.err ? <p className="err">{d.err}</p>
@@ -96,8 +100,14 @@ export function DoubtChat({ doubts, pausedAt, sheetShown, onAsk, onShowSheet, on
         </div>
       )}
 
+      {focus && doubts.length > 0 && !busy && (
+        <div className="focus-row"><span>About <b>{focus.label}</b></span>
+          <div className="chips">{ABOUT.map(t => <button key={t} type="button" onClick={() => send(t)}>{t}</button>)}</div>
+          <button type="button" className="focus-x" aria-label="Clear the selected part" onClick={onClearFocus}><I.Close width={14} height={14} /></button>
+        </div>
+      )}
       <form className="ask" onSubmit={e => { e.preventDefault(); send(); }}>
-        <textarea ref={input} value={text} rows={2} maxLength={500} placeholder="Type your doubt…" aria-label="Your doubt"
+        <textarea ref={input} value={text} rows={2} maxLength={500}  placeholder={focus ? `Ask about ${focus.label}…` : 'Type your doubt…'} aria-label="Your doubt"
           onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape') onResolve('never'); }} />
         <button type="submit" className="send" disabled={busy || text.trim().length < 2} aria-label="Send doubt"><I.Send /></button>

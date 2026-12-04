@@ -47,7 +47,7 @@ Outlines first. No heavy colouring or shading. Detail is added only where it car
 When material is uploaded, Brofessor scans it and builds a **Teaching Profile** (subject, content type, level, length, visual kit, pace), then teaches accordingly: maths numericals as step-by-step derivations, DSA with trees and dry runs, theory with flowcharts and timelines. The user can override level, length, language and mode.
 
 ## ✋ Doubts mid-lecture
-Stop the class at any moment and type your doubt in the chat. Brofessor answers in the chat, sketches the answer on the board, and only continues once you say it's clear.
+Stop the class at any moment (press **D**) and type your doubt, or **click any part of a diagram** (a node, a cell, a state) to ask about exactly that. Brofessor answers in the chat, circles what it is talking about on the board, sketches on a doubt sheet when a picture helps, and only continues once you say it's clear.
 
 ## 🔍 Product references
 - **Solvely.ai** (`docs/research/solvely-reference.md`): text-based step-by-step solutions. Brofessor teaches the same content on a live board with voice.
@@ -93,7 +93,8 @@ Every push runs [CI](.github/workflows/ci.yml): backend tests (pytest, offline r
 - generation failing half-way (steps that arrived stay playable, retry offered),
 - a cached lesson arriving in one burst (no duplicated steps),
 - a doubt answer arriving after the chat was closed or the class jumped (no stale circle or sketch),
-- the full doubt flow (pause, answer, circle, sheet, resume, recap).
+- the full doubt flow (pause, answer, circle, sheet, resume, recap),
+- point-and-ask (hover names the part, click pauses and asks about it).
 
 Run them locally: `cd frontend && npm run build`, then `cd e2e && npm ci && npx playwright install chromium && npm test`.
 
@@ -134,7 +135,7 @@ Next.js, TypeScript, SVG, rough.js, perfect-freehand, opentype.js, KaTeX, GSAP |
 | 3 | LLM lecture generation + eval harness | Done |
 | 4 | Voice (English + Hinglish) + sync | Done |
 | 5 | PDF/PPT scanning + figure redraw | Done |
-| 6 | Doubts, quiz, notes export, Bro Mode | Doubt chat, quiz score and notes done; Bro Mode next |
+| 6 | Doubts, quiz, notes export, Bro Mode | Doubt chat, point-and-ask, quiz score and notes done; Bro Mode in the backlog |
 | 7 | Polish + deploy | Launch hardening done (privacy, stream recovery, CI, honest demo); deploy next |
 
 ## 🔒 Security and privacy

@@ -186,6 +186,33 @@ export class Player {
     return true;
   }
   unmark() { this.board.svg.querySelectorAll('.doubt-mark').forEach(n => n.remove()); }
+
+  private flowText(id: string, key: string) {
+    for (const st of this.lesson.steps) for (const a of st.actions)
+      if (a.type === 'flowchart' && a.id === id) { const n = a.nodes.find(n => n.id === key); if (n) return `"${n.text}"`; }
+    return partLabel('flowchart', key);
+  }
+
+  /** Point-and-ask: the referenceable thing under a screen point on the live page (smallest match wins). */
+  pick(clientX: number, clientY: number): { ref: string; label: string } | null {
+    const b = this.board, page = b.pages[b.cur]?.layers.g;
+    const m = b.svg.getScreenCTM(); if (!m || !page || b.viewing !== b.cur) return null;
+    const pt = new DOMPoint(clientX, clientY).matrixTransform(m.inverse()), x = pt.x, y = pt.y;
+    let best: { ref: string; label: string; d: number } | null = null;
+    for (const [id, e] of b.entities) {
+      if (!page.contains(e.g)) continue;
+      const kind = e.g.getAttribute('class') ?? '';
+      for (const [key, p] of Object.entries(e.parts)) {
+        let d: number;
+        if (p.box) d = x >= p.box.x - 6 && x <= p.box.x + p.box.w + 6 && y >= p.box.y - 6 && y <= p.box.y + p.box.h + 6 ? 0 : Infinity;
+        else { const r = Math.hypot(x - p.x, y - p.y); d = r <= (p.r ?? 16) + 12 ? r / 100 : Infinity; }
+        if (d < (best?.d ?? Infinity)) best = { ref: `${id}.${key}`, label: kind === 'flowchart' ? this.flowText(id, key) : partLabel(kind, key), d };
+      }
+      const bx = e.box, inside = x >= bx.x - 4 && x <= bx.x + bx.w + 4 && y >= bx.y - 4 && y <= bx.y + bx.h + 4;
+      if (inside) { const area = 1 + bx.w * bx.h / 1e5; if (area < (best?.d ?? Infinity)) best = { ref: id, label: KIND[kind] ?? 'this part of the board', d: area }; }
+    }
+    return best ? { ref: best.ref, label: best.label } : null;
+  }
   /** Each page of the board as a standalone SVG (for the printed notes). */
   snapshots(): string[] {
     const b = this.board, defs = b.svg.querySelector('defs')?.outerHTML ?? '';
@@ -202,4 +229,24 @@ export class Player {
     return playing;
   }
   destroy() { cancelAnimationFrame(this.raf); this.board.clock.run++; this.narrator.stop(); this.board.destroy(); }
+}
+
+const KIND: Record<string, string> = {
+  tree: 'the tree', array: 'the array', table: 'the table', flowchart: 'the flowchart', automaton: 'the automaton',
+  turtle: 'the figure', figure: 'the figure', note: 'this note',
+};
+
+/** A human name for a part reference, shown in the doubt chat ("node 35", "row 2, column 1"). */
+export function partLabel(kind: string, key: string): string {
+  if (kind === 'tree') return `node ${key}`;
+  if (kind === 'array') return `cell ${key}`;
+  if (kind === 'table') {
+    const rc = key.match(/^r(\d+)c(\d+)$/); if (rc) return `row ${+rc[1] + 1}, column ${+rc[2] + 1}`;
+    const r = key.match(/^r(\d+)$/); if (r) return `row ${+r[1] + 1}`;
+    const h = key.match(/^h(\d+)$/); if (h) return `column ${+h[1] + 1} header`;
+  }
+  if (kind === 'automaton') return key.includes('>') ? `transition ${key.replace('>', ' → ')}` : `state ${key}`;
+  if (kind === 'turtle') return `vertex ${key.replace(/^v/, '')}`;
+  if (kind === 'flowchart') return `step "${key}"`;
+  return key.replace(/[_-]+/g, ' ');
 }
