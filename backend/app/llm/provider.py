@@ -15,6 +15,7 @@ class Completion:
     input_tokens: int = 0
     output_tokens: int = 0
     latency_s: float = 0.0
+    queued_s: float = 0.0        # of latency_s: time spent waiting for the rate limiter (free-tier queueing, not the model)
 
 
 class RateLimiter:
@@ -70,9 +71,12 @@ class Provider:
 
     async def _post(self, url: str, headers: dict, body: dict) -> dict:
         last = None
+        self.queued = 0.0
         async with httpx.AsyncClient(timeout=120) as client:
             for attempt in range(5):
+                q0 = time.perf_counter()
                 await limiter(self.name).wait()
+                self.queued += time.perf_counter() - q0
                 r = await client.post(url, headers=headers, json=body)
                 if r.status_code == 200:
                     return r.json()
@@ -107,7 +111,7 @@ class OpenAICompatProvider(Provider):
                              {"model": self.model, "max_tokens": max_tokens, "response_format": {"type": "json_object"},
                               "messages": [{"role": "system", "content": system}] + msgs})
         u = j.get("usage", {})
-        return Completion(j["choices"][0]["message"]["content"] or "", u.get("prompt_tokens", 0), u.get("completion_tokens", 0), time.perf_counter() - t)
+        return Completion(j["choices"][0]["message"]["content"] or "", u.get("prompt_tokens", 0), u.get("completion_tokens", 0), time.perf_counter() - t, self.queued)
 
 
 class GeminiProvider(Provider):
@@ -129,7 +133,7 @@ class GeminiProvider(Provider):
         except (KeyError, IndexError):
             raise ProviderError(f"gemini returned no text: {json.dumps(j)[:300]}")
         u = j.get("usageMetadata", {})
-        return Completion(text, u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0), time.perf_counter() - t)
+        return Completion(text, u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0), time.perf_counter() - t, self.queued)
 
 
 class ReplayProvider(Provider):

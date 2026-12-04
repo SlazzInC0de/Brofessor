@@ -104,6 +104,20 @@ python eval/run_eval.py --provider gemini --limit 10 --doubts --judge --publish 
 ```
 Generates a lesson per topic in `eval/topics.yaml` and reports schema validity (first try / after repair), salvaged steps, time to first step (median / p90), tokens, cost, judge scores, and with `--doubts` two mid-class doubts per lesson (answer time, validity, how often the answer circles the board or sketches). It also writes `review.md`, a checklist for watching each lesson yourself: schema validity says a lesson renders, not that it teaches the right thing.
 
+**Latest results** (Gemini 3.5 Flash-Lite, free tier, 10 DSA / theory-of-computation topics, 2 doubts per lesson; 5 Dec 2026):
+
+| | Run 1 | Run 3 (after the fixes in D-028) |
+|---|---|---|
+| Lessons generated | 10/10 | 10/10 |
+| Steps valid on first try (after self-repair) | 89% (100%) | **99% (100%)** |
+| Model repair calls | 7 | **1** |
+| Doubts answered / circled the right part of the board | 20/20 / 90% | 20/20 / 90% |
+| LLM judge: accuracy / pedagogy / visual fit (1-5) | 4.8 / 4.9 / 4.9 | **4.9 / 5.0 / 4.9** |
+| Teaching mistakes flagged by the judge | 2 (heap trace) | 1 (merge-sort split tree) |
+| Time to first step, median (incl. free-tier queueing) | 22.3 s | 19.9 s |
+
+What changed between the runs: the two mistakes behind every repair are fixed in code, the step writer sees the exact values already on the board (the judge's complaints were values drifting between steps), and the quiz is written after the lesson. The judge is the same model family, so the manual review in `review.md` is still the real test. Details: [D-028](docs/decisions.md).
+
 ## 📁 Folder structure
 ```
 Brofessor/

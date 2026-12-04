@@ -109,6 +109,7 @@ def report(rows, args, model) -> str:
              f"| Steps salvaged (bad actions dropped) | {pct(sal, steps)}, {sum(m['actions_dropped'] for m in ms)} actions dropped |",
              f"| Lessons with zero remaining errors | {pct(clean, len(ms))} |",
              f"| Expected template used | {pct(sum(r['expected_hit'] for r in ok), len(ok))} |",
+             f"| Time to first step without free-tier queueing (median / p90) | {pctl([m['seconds_to_first_step'] - m.get('seconds_queued_before_first_step', 0) for m in ms], .5)} s / {pctl([m['seconds_to_first_step'] - m.get('seconds_queued_before_first_step', 0) for m in ms], .9)} s |",
              f"| Time to first step (median / p90) | {pctl([m['seconds_to_first_step'] for m in ms], .5)} s / {pctl([m['seconds_to_first_step'] for m in ms], .9)} s |",
              f"| Avg total generation time | {avg([m['seconds_total'] for m in ms])} s |",
              f"| Avg tokens per lesson (in / out) | {avg([m['input_tokens'] for m in ms])} / {avg([m['output_tokens'] for m in ms])} |",

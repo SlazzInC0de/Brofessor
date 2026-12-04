@@ -54,3 +54,4 @@ Format: three lines a day. Done / Blocked on / Next.
 - Done: point-and-ask (D-027): click any part of a diagram to ask about it; hover names the part; `focus` validated on the backend. 46 backend tests, 5 browser checks.
 - Waiting on Slazz: the live benchmark with Gemini (`--doubts --judge --publish`) and the manual review sheet, then the Render deploy.
 - First live benchmark (D-028): 10/10 lessons, 100% steps valid after repair, 20/20 doubts, judge 4.8/4.9/4.9; first step 22 s. Fixed in code the two mistakes behind every repair, moved the quiz after the lesson, added a narration/board check for tree inserts. 48 backend tests.
+- Benchmark run 3 on the fixes: 99% steps valid first try (from 89% / 84%), judge 4.9 / 5.0 / 4.9, no value-drift complaints. Eval now separates rate-limiter queueing from model time.

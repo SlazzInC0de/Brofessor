@@ -58,6 +58,7 @@ class Plan(BaseModel):
 @dataclass
 class CallStat:
     stage: str; attempt: int; ok: bool; input_tokens: int; output_tokens: int; latency_s: float; errors: list[str] = field(default_factory=list)
+    queued_s: float = 0.0
 
 
 @dataclass
@@ -72,6 +73,7 @@ class Metrics:
     auto_fixes: int = 0                          # mistakes fixed in code without asking the model again
     final_errors: list[str] = field(default_factory=list)
     seconds_to_first_step: float = 0.0
+    seconds_queued_before_first_step: float = 0.0   # rate-limiter waits inside seconds_to_first_step
     seconds_total: float = 0.0
 
     @property
@@ -113,7 +115,7 @@ def page_state(steps: list[Step]) -> str:
 
 async def _call(provider: Provider, system: str, messages: list[dict], m: Metrics, stage: str, attempt: int) -> Completion:
     c = await provider.complete(system, messages)
-    m.calls.append(CallStat(stage, attempt, False, c.input_tokens, c.output_tokens, round(c.latency_s, 3)))
+    m.calls.append(CallStat(stage, attempt, False, c.input_tokens, c.output_tokens, round(c.latency_s, 3), queued_s=round(c.queued_s, 3)))
     return c
 
 
@@ -326,7 +328,9 @@ async def generate_lesson(provider: Provider, topic: str, level: str = "Standard
     for i in range(len(plan.steps)):
         step = _resolve_srcs(await write_step(provider, plan, i, steps, reg, level, hinglish, layout, m, mat), mat)
         steps.append(step)
-        if i == 0: m.seconds_to_first_step = round(time.perf_counter() - t0, 2)
+        if i == 0:
+            m.seconds_to_first_step = round(time.perf_counter() - t0, 2)
+            m.seconds_queued_before_first_step = round(sum(c.queued_s for c in m.calls), 2)
         await emit("step", {"index": i, "step": dump(step)})
     m.steps_total = len(steps)
     quiz = [q for q in plan.quiz if 0 <= q.answer < len(q.options)][:3] or await make_quiz(provider, plan.title, level, steps, m)
