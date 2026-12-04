@@ -1,0 +1,58 @@
+# One-click deploy on Render (free plan): Dashboard -> New -> Blueprint -> pick this repo.
+# You will be asked for GEMINI_API_KEY. Everything else is set here. See docs/deploy.md.
+services:
+  - type: web
+    name: brofessor-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: BROFESSOR_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BROFESSOR_UPLOADS          # public demo: no uploads until there are accounts (PRIVACY.md)
+        value: "off"
+      - key: BROFESSOR_TTS
+        value: edge
+      - key: BROFESSOR_TRUST_PROXY       # rate limits use the client IP Render's proxy appends (cannot be spoofed)
+        value: "1"
+      - key: BROFESSOR_RATE_LIMIT
+        value: "10"
+      - key: BROFESSOR_DOUBT_LIMIT
+        value: "40"
+      - key: BROFESSOR_CORS
+        fromService:
+          type: web
+          name: brofessor
+          property: host
+
+  - type: web
+    name: brofessor
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: out
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          type: web
+          name: brofessor-api
+          property: host

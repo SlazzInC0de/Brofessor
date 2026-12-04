@@ -86,10 +86,10 @@ Type any topic on the home page, or drop your slides / notes (PDF, PPTX, TXT, MD
 
 The lesson is planned, written step by step by the LLM, validated, and streamed into the player while it plays. If generation stops half-way, the steps that arrived stay playable and the player offers *Try again*. Four hand-written sample lessons work without the backend. Lesson format: `docs/dsl.md`. Backend details: `backend/README.md`.
 
-**Public deployment:** run with `BROFESSOR_UPLOADS=off` until there are accounts (see [PRIVACY.md](PRIVACY.md)): uploaded material and lessons made from it are unlisted and deleted after `BROFESSOR_RETENTION_DAYS` (7), but anyone with a link can open them.
+**Deploy:** one-click Render blueprint (`render.yaml`), steps in [docs/deploy.md](docs/deploy.md), then `bash e2e/smoke.sh <site> <api>`. Run with `BROFESSOR_UPLOADS=off` until there are accounts (see [PRIVACY.md](PRIVACY.md)): uploaded material and lessons made from it are unlisted and deleted after `BROFESSOR_RETENTION_DAYS` (7), but anyone with a link can open them.
 
 ## ✅ Checks
-Every push runs [CI](.github/workflows/ci.yml): backend tests (pytest, offline replay), `npm audit` (high), lesson validation, type-check, production build, and browser checks (`e2e/run.sh`, Playwright) for the flows that broke before:
+Every push runs [CI](.github/workflows/ci.yml): backend tests (pytest, offline replay), `pip-audit`, `npm audit` (high), lesson validation, type-check, production build, and browser checks (`e2e/run.sh`, Playwright) for the flows that broke before:
 - generation failing half-way (steps that arrived stay playable, retry offered),
 - a cached lesson arriving in one burst (no duplicated steps),
 - a doubt answer arriving after the chat was closed or the class jumped (no stale circle or sketch),
@@ -99,9 +99,9 @@ Run them locally: `cd frontend && npm run build`, then `cd e2e && npm ci && npx 
 
 ## 📏 Eval
 ```bash
-python eval/run_eval.py --provider gemini --limit 10 --judge
+python eval/run_eval.py --provider gemini --limit 10 --doubts --judge --publish --concurrency 1
 ```
-Generates a lesson per topic in `eval/topics.yaml` and reports schema validity (first try / after repair), salvaged steps, time to first step, tokens, cost and judge scores (D-018).
+Generates a lesson per topic in `eval/topics.yaml` and reports schema validity (first try / after repair), salvaged steps, time to first step (median / p90), tokens, cost, judge scores, and with `--doubts` two mid-class doubts per lesson (answer time, validity, how often the answer circles the board or sketches). It also writes `review.md`, a checklist for watching each lesson yourself: schema validity says a lesson renders, not that it teaches the right thing.
 
 ## 📁 Folder structure
 ```

@@ -48,3 +48,20 @@ def test_uploads_can_be_turned_off(monkeypatch):
     assert r.status_code == 403
     assert c.get("/api/generate", params={"material": "abcabcabcabc"}).status_code == 403
     assert c.get("/api/materials/abcabcabcabc").status_code == 403
+
+
+def test_rate_limit_ip_behind_proxy(monkeypatch):
+    import app.main as m
+    from starlette.requests import Request
+    req = Request({"type": "http", "headers": [(b"x-forwarded-for", b"6.6.6.6, 203.0.113.9")], "client": ("10.0.0.1", 1)})
+    monkeypatch.setattr(m.config, "TRUST_PROXY", False)
+    assert m.client_ip(req) == "10.0.0.1"
+    monkeypatch.setattr(m.config, "TRUST_PROXY", True)
+    assert m.client_ip(req) == "203.0.113.9"          # the proxy's entry, not the spoofable first one
+
+
+def test_security_headers_on_api_and_stream(monkeypatch):
+    import app.main as m
+    c = TestClient(m.app)
+    h = c.get("/api/health").headers
+    assert h["x-content-type-options"] == "nosniff" and h["x-frame-options"] == "DENY"

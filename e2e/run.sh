@@ -3,6 +3,9 @@
 # Needs: backend deps installed, `npm run build` done in frontend, `npm ci && npx playwright install chromium` here.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/.."; TMP="$(mktemp -d)"
+for port in 4321 8000; do   # an old server on these ports would answer instead of the ones started here
+  if curl -s -o /dev/null --max-time 2 "http://localhost:$port/"; then echo "Port $port is already in use. Stop that server first."; exit 1; fi
+done
 python3 - "$ROOT/backend/tests/fixtures/bst-replay.json" "$TMP/short.json" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))["responses"][:4]          # plan + 2 steps, then the model "fails"

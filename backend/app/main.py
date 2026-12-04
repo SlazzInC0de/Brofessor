@@ -29,7 +29,35 @@ from pydantic import BaseModel, Field
 from app.material import extract
 from app.material.analyze import analyze as analyze_material
 
-app = FastAPI(title="Brofessor API", version="0.6.0")
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    store.purge_material(config.RETENTION_DAYS)        # retention: drop expired uploads on start-up (and on every upload)
+    yield
+
+
+app = FastAPI(title="Brofessor API", version="0.7.0", lifespan=lifespan)
+
+
+class SecurityHeaders:
+    """Plain ASGI middleware (not BaseHTTPMiddleware): it never buffers the SSE stream or hides client disconnects."""
+    HEADERS = [(b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer"), (b"x-frame-options", b"DENY")]
+
+    def __init__(self, app): self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http": return await self.app(scope, receive, send)
+        async def send_with_headers(msg):
+            if msg["type"] == "http.response.start":
+                have = {k.lower() for k, _ in msg.get("headers", [])}
+                msg["headers"] = list(msg.get("headers", [])) + [h for h in self.HEADERS if h[0] not in have]
+            await send(msg)
+        await self.app(scope, receive, send_with_headers)
+
+
+app.add_middleware(SecurityHeaders)
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["GET", "POST"], allow_headers=["*"])
 
 _hits: dict[str, deque] = defaultdict(deque)
@@ -47,16 +75,18 @@ def _rate_limit(ip: str, hits: dict[str, deque] | None = None, limit: int | None
     q.append(now)
 
 
+def client_ip(request: Request) -> str:
+    if config.TRUST_PROXY:
+        xff = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+        if xff: return xff[-1]
+    return request.client.host if request.client else "unknown"
+
+
 @app.get("/api/health")
 def health():
     t = tts.make_tts()
     return {"ok": True, "provider": config.PROVIDER, "model": config.MODEL, "tts": t.name if t else None,
             "uploads": config.UPLOADS, "demo": config.PROVIDER == "replay"}
-
-
-@app.on_event("startup")
-def _cleanup() -> None:
-    store.purge_material(config.RETENTION_DAYS)
 
 
 def _uploads_on() -> None:
@@ -125,7 +155,7 @@ class DoubtIn(BaseModel):
 async def doubt(request: Request, body: DoubtIn):
     lesson = _find_lesson(body.lesson)
     if not lesson or not lesson.get("steps"): raise HTTPException(404, "Lesson not found")
-    _rate_limit(request.client.host if request.client else "unknown", _doubt_hits, config.DOUBTS_PER_HOUR,
+    _rate_limit(client_ip(request), _doubt_hits, config.DOUBTS_PER_HOUR,
                 "Too many doubts from this address in the last hour. Try again later.")
     try:
         res = await answer_doubt(make_provider(), lesson, body.step, " ".join(body.question.split()), body.history)
@@ -159,7 +189,7 @@ async def upload_material(request: Request, file: UploadFile = File(...)):
         raise HTTPException(400, str(e))
     cached = _analysis_file(m.id)
     if cached: return cached
-    _rate_limit(request.client.host if request.client else "unknown")
+    _rate_limit(client_ip(request))
     try:
         return await analyze_material(make_provider(), m)
     except Exception as e:
@@ -249,7 +279,7 @@ async def generate(request: Request,
     if cached:
         return StreamingResponse(replay_cached(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
-    _rate_limit(request.client.host if request.client else "unknown")
+    _rate_limit(client_ip(request))
     queue: asyncio.Queue = asyncio.Queue()
 
     voice = tts.make_tts()

@@ -141,6 +141,9 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lesson?.id, attempt]);
 
+  // tab title: the lesson, not the app name on every page
+  useEffect(() => { if (lesson?.title) document.title = `${lesson.title} · Brofessor`; }, [lesson?.title]);
+
   // keyboard: space = pause, right = next step, D = ask a doubt
   const openDoubtRef = useRef(() => {});
   useEffect(() => {
