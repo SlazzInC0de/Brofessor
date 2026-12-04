@@ -1,0 +1,42 @@
+{
+ "responses": [
+  {
+   "answer": "35 goes to the *left* of 50 because 35 < 50, and then to the *right* of 30 because 35 > 30. At every node you make one comparison and move down one level, so you never look at the other side.",
+   "point_at": "t1.30",
+   "sheet": [
+    {
+     "type": "heading",
+     "text": "Path of 35"
+    },
+    {
+     "type": "array",
+     "id": "p",
+     "values": [
+      50,
+      30,
+      40
+     ],
+     "label": "nodes visited"
+    },
+    {
+     "type": "highlight",
+     "target": "p.1",
+     "style": "circle",
+     "color": "red"
+    },
+    {
+     "type": "write",
+     "text": "35 < 50 : go *left*"
+    },
+    {
+     "type": "write",
+     "text": "35 > 30 : go *right*"
+    }
+   ],
+   "suggest": [
+    "What if 35 is already in the tree?",
+    "How deep can this path get?"
+   ]
+  }
+ ]
+}

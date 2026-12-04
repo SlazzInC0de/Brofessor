@@ -157,5 +157,42 @@ export class Player {
     this.board.showPage(i);
     if (i !== this.board.cur && !this.board.clock.paused && !this.state.done) { this.board.clock.paused = true; this.narrator.pause(); this.emit({ paused: true }); }
   }
+  /** Doubts (D-025): circle the part of the lesson board an answer is about. Returns false if it is not on the live page. */
+  mark(ref: string | null) {
+    const b = this.board;
+    this.unmark();
+    if (!ref) return false;
+    const id = ref.split('.')[0], e = b.entities.get(id);
+    if (!e || !b.pages[b.cur]?.layers.g.contains(e.g)) return false;
+    let p; try { p = b.resolve(ref); } catch { return false; }
+    if (b.viewing !== b.cur) b.showPage(b.cur);
+    const rx = p.box ? p.box.w / 2 + 18 : (p.r ?? 26) + 16, ry = p.box ? p.box.h / 2 + 14 : (p.r ?? 26) + 12;
+    const NS = 'http://www.w3.org/2000/svg';
+    const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'doubt-mark');
+    const path = document.createElementNS(NS, 'path');
+    // a hand-drawn loop: slightly more than one turn, not a perfect ellipse
+    const pts: string[] = [];
+    for (let k = 0; k <= 44; k++) { const t = -0.4 + k / 44 * (Math.PI * 2 + 0.6), w = 1 + 0.05 * Math.sin(k * 0.9); pts.push(`${(p.x + Math.cos(t) * rx * w).toFixed(1)},${(p.y + Math.sin(t) * ry * w).toFixed(1)}`); }
+    path.setAttribute('d', 'M' + pts.join(' L')); path.setAttribute('pathLength', '1');
+    g.appendChild(path); b.pages[b.cur].layers.g.appendChild(g);
+    b.camera.target(p.x, p.y);
+    return true;
+  }
+  unmark() { this.board.svg.querySelectorAll('.doubt-mark').forEach(n => n.remove()); }
+  /** Each page of the board as a standalone SVG (for the printed notes). */
+  snapshots(): string[] {
+    const b = this.board, defs = b.svg.querySelector('defs')?.outerHTML ?? '';
+    return b.pages.map(pg => {
+      const g = pg.layers.g.cloneNode(true) as SVGGElement;
+      g.style.display = ''; g.querySelectorAll('.doubt-mark,.hits').forEach(n => n.remove());
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000">${defs}${g.outerHTML}</svg>`;
+    });
+  }
+  /** Was the class playing? Pause it for a doubt and say so. */
+  holdForDoubt() {
+    const s = this.state, playing = s.started && !s.paused && !s.done;
+    if (playing) this.togglePause();
+    return playing;
+  }
   destroy() { cancelAnimationFrame(this.raf); this.board.clock.run++; this.narrator.stop(); this.board.destroy(); }
 }

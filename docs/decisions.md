@@ -186,4 +186,15 @@ Every significant technical decision goes here: what was chosen, what the option
 - The pen starts sentence k's drawings when the voice reaches sentence k, and the voice holds at the end of sentence k until those drawings are done. Works with word-timed audio (Edge, ElevenLabs), untimed audio (by share of duration), the browser voice (spoken piece by piece) and voice off (caption pacing). Skip and pause still work.
 - Next: the step writer could mark cue words explicitly per action; the keyword match is the no-model-change first version.
 
-## D-025: (next decision)
+## D-025: Phase 6: live doubt chat, grounded in the board
+- Implements D-012 with the real backend. `D` or the Doubt button pauses the class and opens the chat (bottom sheet on phones). The chat is always English.
+- `POST /api/doubt` gets the lesson id, the step the class is paused at, the question and the last few turns. The server **replays the lesson's steps up to that point** to know exactly what is on the board (every element id and part), and sends that plus everything said so far to the model.
+- The model returns `answer` (2-6 sentences), `point_at` (one reference on the lesson board, circled in red while the doubt is open), `sheet` (0-6 Board DSL actions drawn on a temporary doubt sheet laid over the board) and `suggest` (up to 2 follow-up questions shown as chips).
+- **Same guardrails as lesson steps:** the pointer must name something already drawn, sheet actions are validated on a blank board (no new_page, no traced figures), errors go back to the model (repair), and if it still fails the answer is kept while the bad pointer and actions are dropped (salvage). The board can never break because of a doubt.
+- "Yes, resume class" clears the sheet and the circle and resumes where the class paused (simpler than restarting the step's narration, as D-012 first planned). Closing the chat counts as "never mind".
+- Doubts are kept for the whole class: count badge on the button, pinned cards on the end screen, and a section in the printed notes.
+- Notes export: "Save notes as PDF" now prints every board page as a vector snapshot, then what was explained, the doubts with answers, and the quiz with answers.
+- Separate rate limit for doubts (`BROFESSOR_DOUBT_LIMIT`, default 60 per hour per IP).
+- Not yet: Bro Mode (an AI student voicing doubts) and "point and ask" (click a part of the board to ask about it).
+
+## D-026: (next decision)

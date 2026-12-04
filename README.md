@@ -109,7 +109,7 @@ Next.js, TypeScript, SVG, rough.js, perfect-freehand, opentype.js, KaTeX, GSAP |
 | 3 | LLM lecture generation + eval harness | Done |
 | 4 | Voice (English + Hinglish) + sync | Done |
 | 5 | PDF/PPT scanning + figure redraw | Done |
-| 6 | Doubts, quiz, notes export, Bro Mode | |
+| 6 | Doubts, quiz, notes export, Bro Mode | Doubt chat, quiz score and notes done; Bro Mode next |
 | 7 | Polish + deploy | |
 
 ## 🔒 Security and privacy

@@ -2,11 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Handwritten } from './Handwritten';
-import { Lesson, Step, type LessonT } from '@/dsl/schema';
+import { Lesson, Step, type LessonT, type ActionT } from '@/dsl/schema';
 import { API_URL } from '@/lib/api';
 import { Player, type PlayerState } from '@/board/engine/player';
+import { Board } from '@/board/engine/board';
 import * as I from './Icons';
 import { VoicePicker } from './VoicePicker';
+import { DoubtChat, Rich, type Doubt } from './DoubtChat';
 
 const SPEEDS = [0.9, 1, 1.25, 1.5, 2];
 const PACE: Record<string, number> = { Basics: 0.9, Standard: 1, 'Quick revision': 1.25 };
@@ -34,6 +36,14 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   const pending = useRef<LessonT['steps']>([]);
   const lessonRef = useRef<LessonT | null>(null);
   const voiceId = useRef('');                                    // chosen in the voice menu, applied to every new player
+  // doubts (D-012, D-025): the class pauses, the chat answers, a doubt sheet may be sketched over the board
+  const [doubts, setDoubts] = useState<Doubt[]>([]);
+  const [doubtOpen, setDoubtOpen] = useState(false);
+  const [sheetOn, setSheetOn] = useState(false);
+  const [notes, setNotes] = useState<string[]>([]);              // board pages as SVG, for the printed notes
+  const sheetSvg = useRef<SVGSVGElement>(null);
+  const sheetBoard = useRef<Board | null>(null);
+  const resumeAfter = useRef(false);
 
   // load + validate the lesson (sample file, cached generated lesson, or a live generation stream)
   useEffect(() => {
@@ -97,12 +107,14 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lesson?.id]);
 
-  // keyboard: space = pause, right = next step
+  // keyboard: space = pause, right = next step, D = ask a doubt
+  const openDoubtRef = useRef(() => {});
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea')) return;
       if (e.code === 'Space' && !(e.target as HTMLElement).closest('button')) { e.preventDefault(); playerRef.current?.togglePause(); }
       if (e.code === 'ArrowRight') playerRef.current?.skip();
+      if (e.code === 'KeyD' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openDoubtRef.current(); }
     };
     addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, []);
@@ -116,10 +128,56 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
   const caption = s?.caption ?? '';
   const words = caption.split(/(\s+)/);
   let wi = -1;
-  const start = (from = 0) => { if (!p) return; p.setSpeed(PACE[level] ?? speed); setSpeed(PACE[level] ?? speed); setShowEnd(true); setQuiz({}); void p.play(from); };
+  const start = (from = 0) => { if (!p) return; closeSheet(); p.unmark(); setDoubtOpen(false); p.setSpeed(PACE[level] ?? speed); setSpeed(PACE[level] ?? speed); setShowEnd(true); setQuiz({}); void p.play(from); };
+
+  // ---- doubts ----
+  const stepNow = Math.max(0, s?.step ?? 0);
+  const openDoubt = () => {
+    if (!p || !lesson) return;
+    if (!doubtOpen) resumeAfter.current = p.holdForDoubt();
+    setTranscript(false); setDoubtOpen(true);
+  };
+  openDoubtRef.current = openDoubt;
+  const closeSheet = () => { sheetBoard.current?.destroy(); sheetBoard.current = null; setSheetOn(false); };
+  const drawSheet = async (actions: ActionT[]) => {
+    if (!sheetSvg.current || !lesson) return;
+    sheetBoard.current?.destroy();
+    const b = new Board(sheetSvg.current, { id: 'doubt', title: 'Doubt', layout: 'classic', languages: ['english'], steps: [] } as LessonT);
+    sheetBoard.current = b; setSheetOn(true);
+    b.clock.paused = false; b.clock.speed = 1.3;
+    const token = ++b.clock.run;
+    for (const a of actions) { if (sheetBoard.current !== b) return; try { await b.run(a, token); } catch { /* a bad action never breaks the chat */ } }
+  };
+  const ask = async (q: string) => {
+    if (!lesson || !p) return;
+    const step = stepNow, history = doubts.filter(d => d.a).slice(-4).map(d => ({ q: d.q, a: d.a! }));
+    const i = doubts.length;
+    setDoubts(ds => [...ds, { q, step, pending: true }]);
+    const put = (d: Partial<Doubt>) => setDoubts(ds => ds.map((x, k) => (k === i ? { ...x, ...d, pending: false } : x)));
+    try {
+      const r = await fetch(`${API_URL}/api/doubt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lesson.id, step, question: q, history }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { put({ err: typeof j.detail === 'string' ? j.detail : 'Could not answer right now. Try again.' }); return; }
+      const sheet = (j.sheet ?? []) as ActionT[];
+      const marked = p.mark(j.point_at ?? null);
+      put({ a: j.answer, point: j.point_at, marked, sheet, suggest: j.suggest ?? [] });
+      if (sheet.length) void drawSheet(sheet); else closeSheet();
+    } catch {
+      put({ err: `Doubts need the Brofessor API (${API_URL}). Start the backend and ask again.` });
+    }
+  };
+  const showSheet = (i: number) => { const d = doubts[i]; if (d?.sheet?.length) void drawSheet(d.sheet); p?.mark(d?.point ?? null); };
+  const resolveDoubt = (how: 'clear' | 'never') => {
+    setDoubtOpen(false); closeSheet(); p?.unmark();
+    if (how === 'never') setDoubts(ds => ds.filter(d => !d.pending));
+    if (resumeAfter.current && p?.state.paused && !p.state.done) p.togglePause();
+    resumeAfter.current = false;
+  };
+  const answered = doubts.filter(d => d.a);
+  const saveNotes = () => { if (p) setNotes(p.snapshots()); setTimeout(() => window.print(), 60); };
 
   return (
-    <div className={'app' + (transcript ? ' siding' : '')}>
+    <div className={'app' + (transcript || doubtOpen ? ' siding' : '') + (notes.length ? ' with-notes' : '')}>
       <header className="top">
         <Link href="/" className="logo" aria-label="All lessons"><I.Logo /></Link>
         <div className="crumb"><Link href="/"><b>Brofessor</b></Link><span className="sep">/</span><span>{lesson?.title ?? 'Loading…'}</span></div>
@@ -143,6 +201,8 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
           <div className="card">
             <div className="surface">
               <svg ref={svgRef} className="board" role="img" aria-label="Whiteboard" />
+              <svg ref={sheetSvg} className={'board doubt-sheet' + (sheetOn ? ' on' : '')} role="img" aria-label="Doubt sheet" aria-hidden={!sheetOn} />
+              {sheetOn && <div className="sheet-tag"><span>Doubt sheet</span><button onClick={closeSheet}>Back to the lesson board</button></div>}
               {!lesson && genState === 'planning' && (
                 <div className="start"><div className="start-inner torn-page">
                   <Handwritten text={topic || focus || (material ? 'Your material' : 'New lesson')} size={32} maxWidth={460} />
@@ -171,16 +231,19 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
                     <div><h2>{lesson.title}</h2><p className="meta">{steps.length} steps covered. Check yourself before you close the notebook.</p></div>
                     <span className="stamp" aria-label="Lesson complete">Lesson<br />complete</span>
                   </div>
-                  {lesson.quiz && <section className="quiz"><h3>Quick check</h3>{lesson.quiz.map((q, qi) => (
+                  {lesson.quiz && <section className="quiz"><h3>Quick check{Object.keys(quiz).length === lesson.quiz.length && <span className="score">{lesson.quiz.filter((q, qi) => quiz[qi] === q.answer).length}/{lesson.quiz.length} correct</span>}</h3>{lesson.quiz.map((q, qi) => (
                     <div className={'q quiz-card' + (quiz[qi] === undefined ? '' : quiz[qi] === q.answer ? ' got' : ' miss')} key={qi} style={{ ['--tilt' as string]: `${[-.6, .5, -.3][qi % 3]}deg` }}><span className="qn">Q{qi + 1}</span><p>{q.q}</p><div className="opts">{q.options.map((o, oi) => {
                       const picked = quiz[qi];
                       const cls = picked === undefined ? '' : oi === q.answer ? 'right' : oi === picked ? 'wrong' : '';
                       return <button key={oi} className={cls} disabled={picked !== undefined} onClick={() => setQuiz({ ...quiz, [qi]: oi })}>{o}</button>;
                     })}</div>{quiz[qi] !== undefined && q.why && <p className="why">{q.why}</p>}</div>
                   ))}</section>}
+                  {answered.length > 0 && <section className="doubt-recap"><h3>Your doubts</h3>{answered.map((d, i) => (
+                    <div key={i} className="recap-card"><span className="pin" aria-hidden /><p className="rq">{d.q}</p><p className="ra"><Rich text={d.a!} /></p><span className="rs">Asked at step {d.step + 1}{outline[d.step] ? `: ${outline[d.step].title}` : ''}</span></div>
+                  ))}</section>}
                   <div className="end-actions">
                     <button className="primary" onClick={() => start(0)}>Replay lesson</button>
-                    <button onClick={() => window.print()}>Save notes as PDF</button>
+                    <button onClick={saveNotes}>Save notes as PDF</button>
                     <button onClick={() => setTranscript(true)}>Open transcript</button>
                     <button onClick={() => setShowEnd(false)}>View the board</button>
                   </div>
@@ -208,13 +271,18 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
               <span className="step-name">{s?.done ? <><b>Done</b> Lesson complete</> : s?.waiting ? <><b>{s.step + 2}/{outline.length}</b> writing…</> : s?.started ? <><b>{s.step + 1}/{outline.length}</b> {outline[s.step]?.title}</> : null}</span>
             </div>
             <span className="divider" aria-hidden />
+            <button className={'ctl ask-btn' + (doubtOpen ? ' on' : '')} disabled={!lesson || !s?.started} title="Ask a doubt (D)" aria-label={`Ask a doubt${answered.length ? `, ${answered.length} asked so far` : ''}`} onClick={() => (doubtOpen ? resolveDoubt('never') : openDoubt())}><I.Ask /><span className="hide-sm">Doubt</span>{answered.length > 0 && <span className="badge">{answered.length}</span>}</button>
             <button className="ctl" aria-pressed={follow} title="Follow the pen" aria-label="Follow the pen" onClick={() => { setFollow(!follow); p?.setFollow(!follow); }}><I.Target /></button>
             <button className="ctl speed" aria-label="Playback speed" onClick={() => { const n = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; setSpeed(n); p?.setSpeed(n); }}>{speed}x</button>
           </div>
-          <p className="foot">{lesson?.credit ? lesson.credit + ' ' : ''}{topic || gen || material ? 'Generated by AI: check important facts. ' : ''}Shortcuts: <kbd>Space</kbd> pause, <kbd>→</kbd> next step. Doubts during class arrive with the live backend (Phase 6).</p>
+          <p className="foot">{lesson?.credit ? lesson.credit + ' ' : ''}{topic || gen || material ? 'Generated by AI: check important facts. ' : ''}Shortcuts: <kbd>Space</kbd> pause, <kbd>→</kbd> next step, <kbd>D</kbd> ask a doubt.</p>
         </div>
 
-        {transcript && (
+        {doubtOpen && lesson && (
+          <DoubtChat doubts={doubts} pausedAt={s?.started ? `step ${stepNow + 1}: ${outline[stepNow]?.title ?? ''}` : 'the start'} sheetShown={sheetOn}
+            onAsk={q => void ask(q)} onShowSheet={showSheet} onResolve={resolveDoubt} />
+        )}
+        {transcript && !doubtOpen && (
           <aside className="transcript" aria-label="Transcript">
             <div className="side-head"><span className="side-title">Transcript</span><span className="side-note">Click a step to jump</span>
               <button className="icon-btn side-close" aria-label="Close transcript" onClick={() => setTranscript(false)}><I.Close /></button></div>
@@ -226,7 +294,15 @@ export default function LessonPlayer({ id, gen, topic, material, focus, level: l
         )}
       </div></div>
 
-      <div className="print-only"><h2>{lesson?.title}: notes</h2>{steps.map((st, i) => <p key={st.id}><b>{i + 1}. {st.title}.</b> {lang === 'hinglish' && st.narration.hi ? st.narration.hi : st.narration.en}</p>)}</div>
+      <div className="print-only">
+        <h1>{lesson?.title}</h1>
+        <p className="pn-meta">{[lesson?.subject, `${steps.length} steps`, 'Notes from Brofessor'].filter(Boolean).join(' · ')}</p>
+        {notes.map((svg, i) => <div key={i} className="pn-board" dangerouslySetInnerHTML={{ __html: svg }} />)}
+        <h2>What was explained</h2>
+        {steps.map((st, i) => <p key={st.id}><b>{i + 1}. {st.title}.</b> {lang === 'hinglish' && st.narration.hi ? st.narration.hi : st.narration.en}</p>)}
+        {answered.length > 0 && <><h2>Your doubts</h2>{answered.map((d, i) => <div key={i} className="pn-doubt"><p><b>Q.</b> {d.q}</p><p><b>A.</b> <Rich text={d.a!} /></p></div>)}</>}
+        {lesson?.quiz && <><h2>Quick check</h2>{lesson.quiz.map((q, qi) => <div key={qi} className="pn-q"><p><b>Q{qi + 1}.</b> {q.q}</p><ol type="a">{q.options.map((o, oi) => <li key={oi}>{o}{oi === q.answer ? ' (answer)' : ''}</li>)}</ol>{q.why && <p className="why">{q.why}</p>}</div>)}</>}
+      </div>
     </div>
   );
 }

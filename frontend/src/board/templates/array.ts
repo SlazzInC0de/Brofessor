@@ -1,16 +1,17 @@
 import type { Board, Part } from '../engine/board';
 import type { ActionOf } from '@/dsl/schema';
 import { el } from '../engine/svg';
-import { write, roughRect } from '../engine/draw';
+import { write, roughRect, textWidth } from '../engine/draw';
 import { INK, SOFT } from '../engine/palette';
 
 /** A row of cells with indices underneath. Parts: "<id>.<index>". */
 export async function drawArray(b: Board, a: ActionOf<'array'>, token: number) {
   const cw = 66, ch = 58, n = a.values.length;
-  const width = n * cw + (a.label ? 120 : 0), height = ch + 34;
+  const lw = a.label ? Math.max(70, textWidth(a.label + ' =', 22) + 22) : 0;     // room for the label, however long
+  const width = n * cw + lw, height = ch + 34;
   const f = await b.fit(a.region ?? 'main', width, height, token);
   const s = f.s, g = el('g', { class: 'array' }, b.L.diagram), ctx = b.ctx(token);
-  const x0 = f.x + (a.label ? 120 * s : 0);
+  const x0 = f.x + lw * s;
   if (a.label) await write(ctx, g, f.x, f.y + ch * s * 0.62, a.label + ' =', { size: 22 * s });
   const parts: Record<string, Part> = {};
   for (let i = 0; i < n; i++) {

@@ -10,6 +10,7 @@ Brofessor API.
   GET  /api/tts/{lesson}/{lang}/{step}[?voice=]  narration audio for a step: {url, words, duration_ms} (made once, cached)
   GET  /api/voices?lang=                     voices the player can offer (Edge always; Gemini / ElevenLabs / Sarvam with a key)
   GET  /api/audio/{lesson}/{lang}/{file}      the cached audio file
+  POST /api/doubt                            a doubt typed during class -> chat answer, board pointer, doubt sheet (Phase 6)
 Run: uvicorn app.main:app --reload --port 8000
 """
 from __future__ import annotations
@@ -23,20 +24,26 @@ from app import config, store, tts
 from app.dsl.schema import dump
 from app.llm.provider import make_provider, ProviderError
 from app.pipeline.generate import generate_lesson, lesson_id, MaterialCtx
+from app.pipeline.doubt import answer_doubt, Turn
+from pydantic import BaseModel, Field
 from app.material import extract
 from app.material.analyze import analyze as analyze_material
 
-app = FastAPI(title="Brofessor API", version="0.5.0")
+app = FastAPI(title="Brofessor API", version="0.6.0")
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["GET", "POST"], allow_headers=["*"])
 
 _hits: dict[str, deque] = defaultdict(deque)
+_doubt_hits: dict[str, deque] = defaultdict(deque)
 
 
-def _rate_limit(ip: str) -> None:
-    now = time.time(); q = _hits[ip]
+def _rate_limit(ip: str, hits: dict[str, deque] | None = None, limit: int | None = None,
+                msg: str = "Too many lessons generated from this address in the last hour. Try again later.") -> None:
+    hits = _hits if hits is None else hits
+    limit = config.RATE_LIMIT_PER_HOUR if limit is None else limit
+    now = time.time(); q = hits[ip]
     while q and now - q[0] > 3600: q.popleft()
-    if len(q) >= config.RATE_LIMIT_PER_HOUR:
-        raise HTTPException(429, "Too many lessons generated from this address in the last hour. Try again later.")
+    if len(q) >= limit:
+        raise HTTPException(429, msg)
     q.append(now)
 
 
@@ -92,6 +99,30 @@ def audio_file(lid: str, lang: str, name: str):
     # file names carry a content hash, so they never change: cache forever
     return FileResponse(p, media_type="audio/mpeg" if p.suffix == ".mp3" else "audio/wav",
                         headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+# ---------------- doubts during class (Phase 6, D-025) ----------------
+
+class DoubtIn(BaseModel):
+    lesson: str = Field(min_length=1, max_length=120)
+    step: int = Field(ge=0, le=50)
+    question: str = Field(min_length=2, max_length=500)
+    history: list[Turn] = Field(default_factory=list, max_length=8)
+
+
+@app.post("/api/doubt")
+async def doubt(request: Request, body: DoubtIn):
+    lesson = _find_lesson(body.lesson)
+    if not lesson or not lesson.get("steps"): raise HTTPException(404, "Lesson not found")
+    _rate_limit(request.client.host if request.client else "unknown", _doubt_hits, config.DOUBTS_PER_HOUR,
+                "Too many doubts from this address in the last hour. Try again later.")
+    try:
+        res = await answer_doubt(make_provider(), lesson, body.step, " ".join(body.question.split()), body.history)
+    except ProviderError as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:                                       # never leak a stack trace to the client
+        raise HTTPException(502, f"Could not answer the doubt: {type(e).__name__}")
+    return res.to_dict()
 
 
 # ---------------- uploaded material (Phase 5, D-021) ----------------

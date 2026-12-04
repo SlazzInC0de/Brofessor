@@ -42,6 +42,7 @@ topic ─► plan (title, 5-8 step goals, quiz)            validate ─► repai
 |---|---|
 | `GET /api/health` | provider and model |
 | `GET /api/generate?topic=&level=&language=` | Server-Sent Events: `plan`, `step` (one per step), `done`, `error`. Cached topics replay instantly. Rate-limited per IP (`BROFESSOR_RATE_LIMIT`, default 20/hour). |
+| `POST /api/doubt` | a doubt typed during class: `{lesson, step, question, history}` -> `{answer, point_at, sheet, suggest}` (validated like lesson steps; D-025) |
 | `GET /api/voices?lang=` | narration voices the player can offer (Edge always; Gemini, ElevenLabs, Sarvam when their key is set) |
 | `GET /api/tts/{lesson}/{lang}/{step}?voice=provider:voice` | narration in a chosen voice; falls back to Edge if that voice fails |
 | `POST /api/materials` | upload a PDF / PPTX / TXT / MD (multipart `file`) -> analysis: title, subject, summary, `teaching_profile`, `topics` [{title, pages}], `figures` [{id, page, title, parts, labels}]. Cached by file hash and model. |

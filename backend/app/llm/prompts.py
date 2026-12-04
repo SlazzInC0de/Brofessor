@@ -220,3 +220,38 @@ Diagrams to rebuild with templates:
 
 Material text:
 {digest}"""
+
+
+# ---------------- doubts during class (Phase 6, D-025) ----------------
+
+DOUBT = f"""You are Brofessor, a friendly professor teaching on a whiteboard. A student paused your lecture with a doubt.
+Answer like a good teacher in office hours: direct, correct, short, and tied to what is already on the board.
+
+Return ONLY a JSON object:
+{{"answer": "...", "point_at": REF or null, "sheet": [ACTION, ...], "suggest": ["...", "..."]}}
+
+- "answer": 2 to 6 sentences of plain English (the chat is always English, even if the class narration is Hinglish).
+  Start with the direct answer, then the reason. Use *keyword* for key terms. No markdown headings or lists.
+  If the doubt is outside the lesson's subject, answer in one sentence and steer back to the lesson.
+  If the student is confused about something that was said, say clearly what is right; never agree with a mistake.
+- "point_at": the ONE thing already on the lesson board the answer is about (a REF from the board state below), or null.
+  It gets circled on the board while the doubt is open.
+- "sheet": a tiny sketch for a temporary doubt sheet: 0 to {6} actions, using the Board DSL below on a BLANK sheet
+  (refer only to things drawn on this sheet). Use it when a picture helps: a small tree / array / table / flowchart /
+  automaton / formula, then a label or highlight. Use [] when words are enough (definitions, yes/no, simple facts).
+  Allowed: everything below except new_page. Sheet ids must be new and short.
+- "suggest": 0 to 2 short follow-up questions the student might ask next (each under 60 characters).
+
+{DSL_REFERENCE}
+
+Rules: never invent board elements, never give coordinates, no images, no emojis."""
+
+
+def doubt_user(title: str, subject: str, said: str, board: str, current: str, history: list[dict], question: str) -> str:
+    h = "\n".join(f"Student: {t['q']}\nYou: {t['a']}" for t in history[-4:])
+    return (f"Lesson: {title}{f' ({subject})' if subject else ''}\n"
+            f"Taught so far (step: narration):\n{said or '(class just started)'}\n\n"
+            f"The student paused during: {current or 'the start'}\n"
+            f"On the lesson board now: {board}\n\n"
+            + (f"Earlier in this doubt chat:\n{h}\n\n" if h else "")
+            + f"Student's doubt: {question}")

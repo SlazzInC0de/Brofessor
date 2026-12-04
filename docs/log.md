@@ -42,3 +42,7 @@ Format: three lines a day. Done / Blocked on / Next.
 - First real run on the laptop: Gemini 2.5 Flash is closed to new keys (default is now gemini-3.5-flash-lite) and the free tier's 15 requests/min crashed a lesson mid-way (now: limiter + retryDelay, D-021 follow-up).
 - Done: D-022, voice menu (Edge, Gemini TTS, ElevenLabs, Sarvam) with server fallback to Edge; fixed narration dropping to the browser voice mid-lesson.
 - Next: real PDFs with the new limits; compare voices for Hinglish.
+
+## Day 8 (4 Dec 2026)
+- Done: Phase 6 core (D-025). `/api/doubt` with board-state replay, pointer + doubt-sheet validation, repair and salvage; chat panel (pause on open, follow-up chips, resolve), red circle on the lesson board, doubt sheet over the board, doubt recap on the end screen, quiz score, printed notes with board snapshots. Array labels no longer overlap the first cell. 37 backend tests; e2e verified in the browser on desktop and phone with a scripted model.
+- Next: try doubts with Gemini on real lessons; then Bro Mode or point-and-ask, and Phase 7 (deploy).

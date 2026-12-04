@@ -23,6 +23,7 @@ DATA_DIR = Path(os.getenv("BROFESSOR_DATA", str(ROOT / "data")))
 SAMPLES_DIR = Path(os.getenv("BROFESSOR_SAMPLES", str(ROOT.parent / "frontend" / "public" / "lessons")))
 MAX_REPAIRS = int(os.getenv("BROFESSOR_MAX_REPAIRS", "2"))
 RATE_LIMIT_PER_HOUR = int(os.getenv("BROFESSOR_RATE_LIMIT", "20"))
+DOUBTS_PER_HOUR = int(os.getenv("BROFESSOR_DOUBT_LIMIT", "60"))
 
 # USD per 1M tokens, for cost estimates in the eval report (set to your model's prices)
 PRICE_IN = float(os.getenv("BROFESSOR_PRICE_IN", "0"))

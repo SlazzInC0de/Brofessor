@@ -375,3 +375,82 @@ svg.board { width:100%; height:100%; display:block; }
   background-position:calc(100% - 15px) 15px, calc(100% - 10px) 15px; background-size:5px 5px; background-repeat:no-repeat; }
 .voice-pick select:hover { border-color:var(--muted); }
 .voice-pick select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+/* ---- Phase 6: doubts during class (D-025) ---- */
+.side-panel { display:flex; flex-direction:column; height:calc(100vh - 96px); position:sticky; top:76px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; animation:fade-in .2s ease; }
+.doubt-head { display:flex; flex-direction:column; min-width:0; }
+.doubt-head .side-note { font-size:12.5px; color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chat { flex:1; overflow-y:auto; margin:0; padding:14px 14px 6px; list-style:none; display:flex; flex-direction:column; gap:10px; }
+.chat-empty { color:var(--muted); font-size:14px; }
+.chat-empty p { margin:4px 2px 12px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chips button { border:1px solid var(--line-strong); background:var(--surface); border-radius:8px; padding:6px 10px; font-size:13px; text-align:left; cursor:pointer; transition:border-color .12s ease, background .12s ease; }
+.chips button:hover { border-color:var(--text); }
+.chips.follow { padding-left:2px; }
+.msg { max-width:88%; }
+.msg p { margin:0; font-size:14.5px; line-height:1.55; }
+.msg.me { align-self:flex-end; background:var(--accent-soft); color:#1b2a6b; padding:8px 12px; border-radius:12px 12px 4px 12px; }
+.msg.prof { align-self:flex-start; background:#faf8f3; border:1px solid #ece6d8; padding:10px 12px; border-radius:12px 12px 12px 4px; }
+.msg.prof b.kw { color:var(--accent); font-weight:600; }
+.msg.prof b.warn { color:#c62d38; font-weight:600; }
+.msg .err { color:#a1232d; }
+.msg-extras { display:flex; flex-wrap:wrap; gap:6px 10px; margin-top:8px; font-size:12.5px; }
+.extra { color:#a1232d; font-family:var(--hand); font-size:14px; line-height:1.2; }
+.extra.link { border:0; background:none; padding:0; color:var(--accent); cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+.thinking { color:var(--muted); font-family:var(--hand); font-size:16px !important; }
+.thinking span { animation:blink 1.2s infinite; }
+.thinking span:nth-child(2) { animation-delay:.2s; } .thinking span:nth-child(3) { animation-delay:.4s; }
+@keyframes blink { 0%, 100% { opacity:.15; } 40% { opacity:1; } }
+.resolve { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px; border-top:1px solid var(--line); background:#fbfaf7; font-size:13.5px; }
+.resolve span { color:var(--muted); margin-right:auto; }
+.resolve button { border:1px solid var(--line-strong); background:var(--surface); border-radius:8px; padding:6px 12px; font-size:13.5px; cursor:pointer; }
+.resolve button.primary { background:var(--text); border-color:var(--text); color:#fff; font-weight:600; box-shadow:2px 2px 0 var(--accent); }
+.resolve button.primary:active { transform:translate(1px,1px); box-shadow:1px 1px 0 var(--accent); }
+.ask { display:flex; gap:8px; align-items:flex-end; padding:10px 12px 12px; border-top:1px solid var(--line); }
+.ask textarea { flex:1; min-width:0; resize:none; border:1px solid var(--line-strong); border-radius:10px; padding:9px 11px; font:inherit; font-size:14.5px; line-height:1.45; outline:0; max-height:120px; }
+.ask textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+.ask .send { width:40px; height:40px; flex:none; display:grid; place-items:center; border:0; border-radius:10px; background:var(--text); color:#fff; cursor:pointer; }
+.ask .send:disabled { background:var(--line-strong); cursor:not-allowed; }
+
+/* the doubt sheet: a fresh page laid over the lesson board while a doubt is open */
+.surface { position:relative; }
+.board.doubt-sheet { position:absolute; inset:0; width:100%; height:100%; background:#fffdf8; opacity:0; pointer-events:none; transition:opacity .2s ease; }
+.board.doubt-sheet.on { opacity:1; pointer-events:auto; }
+.sheet-tag { position:absolute; bottom:10px; left:10px; z-index:3; display:flex; align-items:center; gap:10px; padding:4px 6px 4px 12px; background:#fff; border:1px solid var(--line); border-radius:9px; box-shadow:0 2px 8px #0000000f; font-size:13px; }
+.sheet-tag span { font-family:var(--hand); font-weight:700; color:#c62d38; font-size:15px; }
+.sheet-tag button { border:0; background:var(--bg); border-radius:7px; padding:4px 9px; font-size:12.5px; cursor:pointer; }
+.doubt-mark path { fill:none; stroke:#d6333f; stroke-width:4.5; stroke-linecap:round; stroke-dasharray:1; stroke-dashoffset:1; animation:hw-draw .6s ease-out forwards; }
+
+/* the Doubt button in the controls */
+.ctl.ask-btn { width:auto; gap:6px; padding:0 10px; display:flex; align-items:center; font-size:13.5px; font-weight:600; position:relative; }
+.ctl.ask-btn.on { background:var(--accent-soft); color:var(--accent); }
+.ctl.ask-btn:disabled { opacity:.45; cursor:not-allowed; }
+.ctl.ask-btn .badge { min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#d6333f; color:#fff; font-size:11px; line-height:18px; text-align:center; }
+
+/* end screen: doubts pinned to the notebook */
+.doubt-recap h3 { font-family:var(--hand); font-weight:700; font-size:20px; margin:6px 0 12px; }
+.recap-card { position:relative; margin-bottom:14px; padding:14px 16px 12px; background:#fffbe6; border-radius:2px; box-shadow:0 8px 18px -12px #4a3a1a44; }
+.recap-card .pin { position:absolute; top:-6px; left:50%; width:12px; height:12px; border-radius:50%; background:#d6333f; box-shadow:0 2px 0 #00000026; transform:translateX(-50%); }
+.recap-card .rq { margin:0 0 6px; font-family:var(--hand); font-size:16.5px; }
+.recap-card .ra { margin:0 0 6px; font-size:14px; color:#38404a; }
+.recap-card .ra b.kw { color:var(--accent); font-weight:600; }
+.recap-card .rs { font-size:12px; color:var(--faint); }
+.quiz .score { font-family:var(--hand); color:var(--accent); font-size:17px; margin-left:8px; }
+
+/* printed notes: every board page, what was said, doubts, quiz */
+@media print {
+  .side-panel, .sheet-tag, .board.doubt-sheet { display:none !important; }
+  .with-notes .stage { display:none !important; }     /* the board pages are printed as snapshots instead */
+  .print-only h1 { font-size:20pt; margin:0 0 2pt; }
+  .print-only h2 { font-size:13pt; margin:14pt 0 6pt; }
+  .pn-meta { color:#555; margin:0 0 10pt; }
+  .pn-board { border:1px solid #ccc; margin:0 0 10pt; break-inside:avoid; }
+  .pn-board svg { display:block; width:100%; height:auto; }
+  .pn-doubt, .pn-q { break-inside:avoid; margin-bottom:8pt; }
+  .pn-q ol { margin:2pt 0; }
+}
+@media (max-width: 720px) {
+  .side-panel { position:fixed; left:0; right:0; bottom:0; top:auto; z-index:20; height:62vh; border-radius:16px 16px 0 0; box-shadow:0 -8px 30px #0000001f; }
+  .ctl.ask-btn { padding:0 8px; }
+  .sheet-tag { bottom:6px; left:6px; }
+}
