@@ -29,10 +29,18 @@ Return ONLY a JSON object:
   "title": "Lesson title",
   "subject": "Subject name",
   "teaching_profile": {{"subject_type": "cs|math|physics|chemistry|biology|theory|language", "content_type": "concept|process|derivation|problem_solving|comparison|definitions", "level": "the level"}},
-  "steps": [{{"id": "s0", "title": "Short title", "goal": "What the student learns in this step (1 sentence)", "board": "What to draw or write, naming the templates to use"}}],
-  "quiz": [{{"q": "Question", "options": ["A", "B", "C"], "answer": 1, "why": "Short explanation"}}]
+  "steps": [{{"id": "s0", "title": "Short title", "goal": "What the student learns in this step (1 sentence)", "board": "What to draw or write, naming the templates to use"}}]
 }}
-The quiz has exactly 3 questions that check understanding of this lesson."""
+Keep "goal" and "board" short: the first step is written only after the plan arrives, so a short plan starts the class sooner.
+For a worked example, fix the concrete values in the plan (e.g. "insert 4 into the heap [1, 3, 5, 8]") so every step uses the same numbers."""
+
+
+QUIZ = """You write the end-of-class quick check for a whiteboard lesson a student just watched.
+Return ONLY a JSON object: {"quiz": [{"q": "Question", "options": ["A", "B", "C"], "answer": 1, "why": "Short explanation"}]}
+- Exactly 3 questions, 3 or 4 options each, one correct answer ("answer" is its 0-based index).
+- Test understanding of what was taught (apply it to a new small case), not recall of exact wording.
+- Use only facts, values and notation from the lesson. Distractors are the mistakes students really make.
+- "why": one sentence, plain English."""
 
 DSL_REFERENCE = """BOARD DSL (actions say WHAT to draw; the layout engine decides WHERE; never give coordinates)
 Layout "classic": regions "title" (top strip), "main" (left, big diagrams), "side" (right, text). Content stacks top-down; a full region starts a new page automatically.

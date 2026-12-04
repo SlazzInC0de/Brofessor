@@ -105,6 +105,7 @@ def report(rows, args, model) -> str:
              f"| Plan valid on first try | {pct(sum(m['plan_first_try'] for m in ms), len(ms))} |",
              f"| Steps valid on first try | {pct(first, steps)} ({first}/{steps}) |",
              f"| Steps valid after self-repair | {pct(first + rep, steps)} |",
+             f"| Mistakes fixed in code (no repair call) | {sum(m.get('auto_fixes', 0) for m in ms)} |",
              f"| Steps salvaged (bad actions dropped) | {pct(sal, steps)}, {sum(m['actions_dropped'] for m in ms)} actions dropped |",
              f"| Lessons with zero remaining errors | {pct(clean, len(ms))} |",
              f"| Expected template used | {pct(sum(r['expected_hit'] for r in ok), len(ok))} |",

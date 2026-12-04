@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, asdict
 from typing import Awaitable, Callable, Literal, Optional
 from pydantic import BaseModel, Field, ValidationError
 from app import config
-from app.dsl.schema import Lesson, Step, QuizItem, TeachingProfile, dump
+from app.dsl.schema import Lesson, Step, QuizItem, TeachingProfile, dump, ACTION_FIELDS
 from app.llm import prompts
 from app.llm.provider import Provider, parse_json, Completion
 from app.pipeline.validate import Registry, check_step, check_lesson
@@ -69,6 +69,7 @@ class Metrics:
     steps_repaired: int = 0
     steps_salvaged: int = 0
     actions_dropped: int = 0
+    auto_fixes: int = 0                          # mistakes fixed in code without asking the model again
     final_errors: list[str] = field(default_factory=list)
     seconds_to_first_step: float = 0.0
     seconds_total: float = 0.0
@@ -137,6 +138,68 @@ async def make_plan(provider: Provider, topic: str, level: str, m: Metrics, mat:
     raise RuntimeError("could not produce a valid lesson plan")
 
 
+REF_KEYS = ("from", "to", "target", "points_to", "figure")
+ID_TYPES = {"tree", "array", "table", "flowchart", "automaton", "turtle", "traced_figure", "write", "bullet", "side_note",
+            "note_block", "formula"}
+
+
+def _normalize(raw: dict, reg: Registry) -> int:
+    """Fix, in code, the harmless mistakes models repeat, so they cost no repair round (each one is ~10 s):
+    - a field the action does not take (e.g. "region" on a side_note): dropped
+    - an id that is already on the board (redrawing "arr" for the next state of an array): renamed, and later
+      references in the same step follow the new name. Returns how many fixes were made."""
+    acts = raw.get("actions") if isinstance(raw.get("actions"), list) else []
+    fixes, taken, renamed = 0, set(reg.parts), {}
+    for a in acts:
+        if not isinstance(a, dict): continue
+        fields = ACTION_FIELDS.get(a.get("type"))
+        if fields and "region" in a and "region" not in fields:
+            del a["region"]; fixes += 1
+        for k in REF_KEYS:                                   # follow renames made earlier in this step
+            v = a.get(k)
+            if isinstance(v, str) and v.split(".")[0] in renamed:
+                head, _, part = v.partition("."); a[k] = renamed[head] + ("." + part if part else ""); fixes += 1
+        if a.get("type") == "tree_add" and isinstance(a.get("target"), str) and a["target"] in renamed:
+            a["target"] = renamed[a["target"]]
+        if a.get("type") in ID_TYPES and isinstance(a.get("id"), str):
+            old = a["id"]
+            if old in taken:
+                n = 2
+                while f"{old}{n}" in taken: n += 1
+                a["id"] = renamed[old] = f"{old}{n}"; fixes += 1
+            taken.add(a["id"])
+    return fixes
+
+
+def _narration_errors(step: Step) -> list[str]:
+    """The board and the voice must say the same thing: a node added to a tree is named in the narration."""
+    said = " " + re.sub(r"[^\w.-]+", " ", step.narration.en) + " "
+    return [f'action {i} (tree_add) adds "{a.node}" but the narration never says "{a.node}": narrate what is inserted'
+            for i, a in enumerate(step.actions)
+            if a.type == "tree_add" and f" {a.node} " not in said and f" {a.node}." not in said]
+
+
+async def make_quiz(provider: Provider, title: str, level: str, steps: list[Step], m: Metrics) -> list[QuizItem] | None:
+    """Written after the lesson, from what was actually taught (and kept out of the plan so the first step comes sooner)."""
+    taught = "\n".join(f"{i + 1}. {s.title}: {s.narration.en}" for i, s in enumerate(steps))
+    messages = [{"role": "user", "content": f"Lesson: {title}\nLevel: {level}\nWhat was taught:\n{taught}"}]
+    for attempt in range(config.MAX_REPAIRS + 1):
+        c = await _call(provider, prompts.QUIZ, messages, m, "quiz", attempt)
+        try:
+            items = [QuizItem.model_validate(q) for q in parse_json(c.text)["quiz"]]
+            bad = [f"question {i + 1}: answer {q.answer} is not an option index" for i, q in enumerate(items) if not 0 <= q.answer < len(q.options)]
+            if len(items) < 3: bad.append("write exactly 3 questions")
+            if not bad:
+                m.calls[-1].ok = True
+                return items[:3]
+            errs = bad
+        except (ValidationError, KeyError, TypeError, json.JSONDecodeError) as e:
+            errs = [str(e)[:400]]
+        m.calls[-1].errors = errs
+        messages += [{"role": "assistant", "content": c.text}, {"role": "user", "content": prompts.repair_message(errs)}]
+    return None
+
+
 def _salvage(raw: dict, spec: PlanStep, reg: Registry, layout: str) -> tuple[Step, int]:
     """Keep only the actions that validate on their own, in order."""
     narration = raw.get("narration") if isinstance(raw.get("narration"), dict) else {"en": spec.goal}
@@ -182,9 +245,10 @@ async def write_step(provider: Provider, plan: Plan, index: int, steps: list[Ste
         try:
             raw = parse_json(c.text)
             raw["id"], raw["title"] = spec.id, spec.title          # keep the plan's ids/titles
+            m.auto_fixes += _normalize(raw, reg)
             step = Step.model_validate(raw)
             probe = copy.deepcopy(reg)
-            errs = check_step(step, probe, layout)
+            errs = check_step(step, probe, layout) + _narration_errors(step)
             if hinglish and not (step.narration.hi and step.narration.hi_speech):
                 errs.append('narration needs "hi" (Roman Hinglish) and "hi_speech" (Devanagari + English)')
         except json.JSONDecodeError as e:
@@ -234,7 +298,7 @@ async def generate_lesson(provider: Provider, topic: str, level: str = "Standard
         if i == 0: m.seconds_to_first_step = round(time.perf_counter() - t0, 2)
         await emit("step", {"index": i, "step": dump(step)})
     m.steps_total = len(steps)
-    quiz = [q for q in plan.quiz if 0 <= q.answer < len(q.options)][:3] or None
+    quiz = [q for q in plan.quiz if 0 <= q.answer < len(q.options)][:3] or await make_quiz(provider, plan.title, level, steps, m)
     lesson = Lesson(id=lid, title=plan.title, subject=plan.subject, layout=layout, languages=languages,
                     credit=f"From your material: {mat.title}" if mat else None,
                     teaching_profile=plan.teaching_profile, steps=steps, quiz=quiz)

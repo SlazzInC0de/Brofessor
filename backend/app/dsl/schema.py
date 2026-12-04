@@ -110,3 +110,11 @@ class Lesson(_A):
 def dump(model: BaseModel) -> dict:
     """JSON-ready dict using the DSL's field names ("from", not "from_"), without nulls."""
     return model.model_dump(by_alias=True, exclude_none=True)
+
+
+# field names each action type accepts, e.g. ACTION_FIELDS["side_note"] -> {"type", "text", "id"}
+import typing as _t
+ACTION_FIELDS: dict[str, set[str]] = {
+    _t.get_args(c.model_fields["type"].annotation)[0]: {f.alias or n for n, f in c.model_fields.items()}
+    for c in _t.get_args(_t.get_args(Action)[0])
+}

@@ -214,4 +214,11 @@ An outside review (8.3/10 as a portfolio project, 6/10 launch readiness) found f
 - The reference goes to `/api/doubt` as `focus` (pattern-checked, then validated against the replayed board like any pointer; ignored if it is not on the board) and the model is told the doubt is about it.
 - Browser check `point`: sweeps the board with the mouse until it finds a tree node, clicks it, and checks the pause, the circle, the chat prompt and the `focus` sent to the API.
 
-## D-028: (next decision)
+## D-028: First live benchmark, and what it changed
+First real run (Gemini 3.5 Flash-Lite, 10 DSA/TOC topics, `--doubts --judge`): 10/10 lessons, steps valid 89% first try and 100% after repair, 0 salvaged, 20/20 doubts answered (85% valid first try, 90% circled the board), judge 4.8 / 4.9 / 4.9. Weak spots: **22 s to the first step** (plan 12 s + first step 9 s, limiter waits included) and one real teaching error (heap insertion: narration said "inserting 3" while the board inserted 4).
+- **Every repair was one of two repeated mistakes**: an id reused for the next state of a diagram ("arr", "A"), or a `region` on a side_note. Both are now fixed in code before validation (`_normalize`: rename the id and follow later references in the same step; drop fields the action does not take). Each saved repair is a ~10 s model call.
+- **Quiz moved out of the plan**: the plan only carries what step 1 needs, so it is shorter and the class starts sooner. The quiz is written after the last step from what was actually taught (better questions, consistent values).
+- **Board and voice must agree**: a `tree_add` whose node is not named in that step's narration is sent back for repair (catches the heap mistake). The planner now fixes the worked example's values up front.
+- Thinking is not the cause: 3.5 Flash-Lite already defaults to minimal thinking. On the free tier the 12 requests/minute limiter is part of every latency.
+
+## D-029: (next decision)
