@@ -148,10 +148,15 @@ def _normalize(raw: dict, reg: Registry) -> int:
     - a field the action does not take (e.g. "region" on a side_note): dropped
     - an id that is already on the board (redrawing "arr" for the next state of an array): renamed, and later
       references in the same step follow the new name. Returns how many fixes were made."""
+    extra = [k for k in raw if k not in STEP_KEYS]           # e.g. a "region" on the step itself
+    for k in extra: del raw[k]
+    fixes = len(extra)
     acts = raw.get("actions") if isinstance(raw.get("actions"), list) else []
-    fixes, taken, renamed = 0, set(reg.parts), {}
+    taken, renamed = set(reg.parts), {}
     for a in acts:
         if not isinstance(a, dict): continue
+        if TYPE_ALIASES.get(a.get("type")):                   # invented names for real actions
+            a["type"] = TYPE_ALIASES[a["type"]]; fixes += 1
         fields = ACTION_FIELDS.get(a.get("type"))
         if fields and "region" in a and "region" not in fields:
             del a["region"]; fixes += 1
@@ -169,6 +174,32 @@ def _normalize(raw: dict, reg: Registry) -> int:
                 a["id"] = renamed[old] = f"{old}{n}"; fixes += 1
             taken.add(a["id"])
     return fixes
+
+
+TYPE_ALIASES = {"side": "side_note", "note": "side_note", "sidenote": "side_note", "text": "write", "title": "heading",
+                "automaton_add": None, "array_add": None}     # None: no such action; left for the repair loop to explain
+STEP_KEYS = {"id", "title", "speaker", "narration", "actions"}
+
+
+def board_contents(steps: list[Step], budget: int = 1800) -> str:
+    """The latest value of every diagram on the board, so later steps reuse the same numbers (the first benchmark's
+    judge flagged arrays, tables and hash tables whose values drifted between steps)."""
+    state: dict[str, str] = {}
+    for st in steps:
+        for a in st.actions:
+            t = a.type
+            if t == "new_page":                               # still the latest values, just no longer visible
+                state = {k: v if v.endswith("(earlier page)") else f"{v} (earlier page)" for k, v in state.items()}
+            elif t == "erase": state.pop(a.target.split(".")[0], None)
+            elif t == "array": state[a.id] = f"array {a.id}{f' ({a.label})' if a.label else ''} = {json.dumps(a.values)}"
+            elif t == "table": state[a.id] = f"table {a.id}: {json.dumps([a.headers] + a.rows)}"
+            elif t == "tree": state[a.id] = f"tree {a.id}: edges {json.dumps(a.edges)}" if a.edges else f"tree {a.id}: nodes {json.dumps(a.nodes)}"
+            elif t == "tree_add" and a.target in state: state[a.target] += f" + {a.node} as {a.side} child of {a.parent}"
+            elif t == "automaton": state[a.id] = (f"automaton {a.id}: start {a.start}, accept {a.accept}, "
+                                                  + ", ".join(f"{x.from_}-{x.label}->{x.to}" for x in a.transitions))
+            elif t == "flowchart": state[a.id] = f"flowchart {a.id}: " + ", ".join(f"{n.id}={n.text!r}" for n in a.nodes)
+    out = "\n".join(f"- {v}" for v in state.values())
+    return out if len(out) <= budget else out[-budget:].split("\n", 1)[-1]
 
 
 def _narration_errors(step: Step) -> list[str]:
@@ -225,7 +256,7 @@ async def write_step(provider: Provider, plan: Plan, index: int, steps: list[Ste
     spec = plan.steps[index]
     system = prompts.step_writer_system(hinglish)
     previous = [s.narration.en for s in steps]
-    user = prompts.step_writer_user(plan.model_dump(), index, reg.describe(), page_state(steps), previous, level)
+    user = prompts.step_writer_user(plan.model_dump(), index, reg.describe(), page_state(steps), previous, level, board_contents(steps))
     if mat:
         if mat.figures:
             system += "\n\n" + prompts.FIGURE_DSL

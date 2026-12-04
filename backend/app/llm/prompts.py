@@ -74,7 +74,8 @@ RULES = """Rules for a step:
 - Narration: 1 to 3 natural spoken sentences that explain what is being drawn, like a friendly professor. It must match the board.
 - Diagrams: trees <= 15 nodes, arrays <= 12 cells, tables <= 6 rows, flowcharts <= 10 nodes, automata <= 6 states.
 - Use "side" for text and "main" for diagrams. If the main region already has 2 diagrams on this page, start with {"type":"new_page"} before a new big diagram.
-- ids are short, unique, without dots. Never reuse an id. Never refer to something not yet drawn.
+- ids are short, unique, without dots. Never refer to something not yet drawn.
+- To show the next state of a diagram (array after a swap, automaton with one more state), draw it again as a new diagram. Only trees grow in place (tree_add); there is no automaton_add or array_add.
 - No images, no emojis."""
 
 HINGLISH = """This lesson also offers Hinglish narration. Add to "narration":
@@ -109,7 +110,8 @@ def step_writer_system(hinglish: bool) -> str:
     ])
 
 
-def step_writer_user(plan: dict, index: int, board_state: str, page_state: str, previous: list[str], level: str) -> str:
+def step_writer_user(plan: dict, index: int, board_state: str, page_state: str, previous: list[str], level: str,
+                     contents: str = "") -> str:
     spec = plan["steps"][index]
     outline = "\n".join(f'{s["id"]}. {s["title"]}: {s["goal"]}' for s in plan["steps"])
     prev = "\n".join(f"- {p}" for p in previous[-3:]) or "(this is the first step)"
@@ -122,7 +124,7 @@ Goal: {spec["goal"]}
 Planned board: {spec.get("board", "")}
 
 Already on the board (valid references): {board_state}
-Current page: {page_state}
+{f"Exact values on the board now (keep every number, key and state consistent with these; never change a value silently):{chr(10)}{contents}{chr(10)}" if contents else ""}Current page: {page_state}
 What the professor said in the last steps:
 {prev}
 

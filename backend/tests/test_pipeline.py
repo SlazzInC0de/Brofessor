@@ -57,3 +57,28 @@ def test_narration_must_name_the_inserted_node():
     mk = lambda say: Step.model_validate({"id": "s3", "title": "t", "narration": {"en": say},
                                           "actions": [{"type": "tree_add", "target": "h", "node": "4", "parent": "5", "side": "left"}]})
     assert _narration_errors(mk("Now we insert 3 at the bottom.")) and not _narration_errors(mk("Now we insert 4 at the bottom."))
+
+
+
+def test_normalize_step_keys_and_invented_types():
+    from app.pipeline.generate import _normalize
+    from app.pipeline.validate import Registry
+    raw = {"id": "s1", "title": "t", "region": "main", "narration": {"en": "x"},
+           "actions": [{"type": "side", "text": "key idea"}, {"type": "automaton_add", "target": "A"}]}
+    assert _normalize(raw, Registry()) == 2
+    assert "region" not in raw and raw["actions"][0]["type"] == "side_note"
+    assert raw["actions"][1]["type"] == "automaton_add"          # no real equivalent: the repair loop explains it
+
+
+def test_board_contents_track_latest_values():
+    from app.pipeline.generate import board_contents
+    from app.dsl.schema import Step
+    s0 = Step.model_validate({"id": "s0", "title": "a", "narration": {"en": "x"}, "actions": [
+        {"type": "array", "id": "arr", "values": [3, 7, 12, 18]},
+        {"type": "tree", "id": "t1", "nodes": ["5", "3"], "edges": [["5", "3"]]}]})
+    s1 = Step.model_validate({"id": "s1", "title": "b", "narration": {"en": "4"}, "actions": [
+        {"type": "tree_add", "target": "t1", "node": "4", "parent": "3", "side": "right"}]})
+    out = board_contents([s0, s1])
+    assert "array arr = [3, 7, 12, 18]" in out and "+ 4 as right child of 3" in out
+    s2 = Step.model_validate({"id": "s2", "title": "c", "narration": {"en": "x"}, "actions": [{"type": "new_page"}]})
+    assert "array arr = [3, 7, 12, 18] (earlier page)" in board_contents([s0, s1, s2])   # values survive a page turn
