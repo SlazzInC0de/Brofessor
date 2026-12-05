@@ -1,8 +1,7 @@
 """
 Generate lesson narration with Sarvam Bulbul TTS.
 
-The demo player (playground/00-digestive-demo.html) plays audio/<lang>/<key>.mp3 when the file
-exists and falls back to the browser voice otherwise.
+Writes audio/<lang>/<key>.mp3 for listening tests. The app itself voices lessons through backend/app/tts.
 
 Setup:
     1. Get an API key at https://dashboard.sarvam.ai
@@ -89,7 +88,7 @@ def main():
     for s in steps:
         (out / f"{s['key']}.mp3").write_bytes(tts(s[field], model, code, speaker, a.pace, key))
         print("saved", s["key"]); time.sleep(0.3)
-    print(f"Done. Open playground/00-digestive-demo.html and pick {a.lang}.")
+    print(f"Done: playground/audio/{a.lang}/")
 
 
 if __name__ == "__main__":

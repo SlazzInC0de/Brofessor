@@ -14,7 +14,13 @@
 ![Pydantic](https://img.shields.io/badge/Pydantic-0f172a?logo=pydantic&logoColor=E92063)
 ![Gemini](https://img.shields.io/badge/Gemini_%7C_OpenAI--compatible-0f172a?logo=googlegemini&logoColor=8E75B2)
 [![CI](https://github.com/SlazzInC0de/Brofessor/actions/workflows/ci.yml/badge.svg)](https://github.com/SlazzInC0de/Brofessor/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/status-in_development-f59e0b)
+![Status](https://img.shields.io/badge/status-beta-f59e0b)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0f172a)](LICENSE)
+
+<img src="docs/assets/demo.gif" width="860" alt="Brofessor drawing a binary search tree, pausing for a typed doubt, circling the node on the board and resuming">
+
+**99%** of generated steps valid on the first try · **20/20** mid-class doubts answered · first step on the board in **5-6 s** · every diagram drawn stroke by stroke, never pasted<br>
+<sub>Gemini 3.5 Flash-Lite benchmark on 10 DSA and theory-of-computation topics, plus a manual review. Details in <a href="#-eval">Eval</a>.</sub>
 
 </div>
 
@@ -128,8 +134,7 @@ Brofessor/
   frontend/      Next.js player + board engine + Board DSL v1 (Phase 1-2)
   backend/       FastAPI: LLM lesson generation pipeline, SSE streaming (Phase 3), material upload + figure tracing (Phase 5)
   eval/          Eval harness: topic set + metrics report
-  samples/       Hand-written Board DSL lectures
-  playground/    Standalone experiments and demos
+  playground/    Early experiments: figure tracing, TTS scripts, the original schematic figure
   docs/
     log.md         Daily log
     decisions.md   Decisions with reasons

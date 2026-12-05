@@ -1,3 +1,5 @@
+> Archived: the Week 1 learning plan from October 2026. Some files it mentions were later merged into the app or removed.
+
 # Week 1: Research + DSL v0
 
 About 1.5 to 2 hours a day. Each day has one **deliverable**. When it exists, the day is done.

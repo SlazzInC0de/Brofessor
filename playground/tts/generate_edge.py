@@ -11,7 +11,7 @@ Usage (run from playground/tts):
     python generate_edge.py --lang english             # en-IN Neerja
     python generate_edge.py --compare                  # step s1 in every Indian voice -> audio/compare-edge/
 
-Output: playground/audio/<lang>/<key>.mp3, picked up automatically by 00-digestive-demo.html
+Output: playground/audio/<lang>/<key>.mp3 (for listening tests; the app voices lessons through backend/app/tts)
 """
 import argparse, asyncio, json
 from pathlib import Path
@@ -53,7 +53,7 @@ async def main():
     out = AUDIO / a.lang; out.mkdir(parents=True, exist_ok=True)
     for s in steps:
         await say(s[field], voice, out / f"{s['key']}.mp3", a.rate); print("saved", s["key"])
-    print(f"Done. Open playground/00-digestive-demo.html and pick {a.lang}.")
+    print(f"Done: playground/audio/{a.lang}/")
 
 
 if __name__ == "__main__":

@@ -1,25 +1,15 @@
 # playground
 
-Standalone experiments. Each HTML file opens directly in a browser.
+Early experiments, kept for reference.
 
-| File | Day | What it tests |
-|---|---|---|
-| 00-digestive-demo.html | 1-3 | Full proof of concept: traced figure + labels + numbered notes + narration (English/Hinglish) + doubt chat |
-| 01-stroke.html | 3 | SVG stroke-dashoffset animation |
-| 02-rough.html | 4 | rough.js sketchy shapes |
-| 03-freehand.html | 4 | perfect-freehand strokes |
-| 04-handwriting.html | 5 | opentype.js text -> path -> animate |
-| 05-math-layout.html | 6 | KaTeX/MathJax + dagre layout |
+Day 1-3 started here with a single-file proof of concept (traced figure, labels, notes, narration, doubt chat). It became
+the real app in `frontend/` and was removed: its figure was traced from a copyrighted illustration.
 
-## 00-digestive-demo.html
-A reference anatomy figure was turned into a whiteboard lesson without pasting any image:
-1. `trace/segment.py`: removes labels/leader lines (inpaint), segments organs with seeded watershed -> `lab.npy`
-2. `trace/strokes.py`: traces each organ's outline + skeletonised inner edges -> `strokes.json`
-3. The HTML player draws outlines stroke by stroke (D-008: outline first, detail only for the small intestine coils), writes labels and numbered notes, and narrates each step with the browser's speech API.
-
-Player: pen cursor, single-line handwriting, camera follow (target icon), board pages (tabs bottom-right), click any organ to ask about it, timeline with doubt pins, karaoke captions (CC), transcript, start screen with level, end screen with quiz and notes PDF.
-
-Doubts: press `D`, click an organ, or Ask a doubt. The class pauses, you type in the chat, Brofessor answers in text and on a doubt sheet, and the class resumes only after you confirm. The demo has pre-scripted doubts for each step; free-text questions are matched by keywords.
+| Folder | What it is |
+|---|---|
+| `trace/` | `segment.py` + `strokes.py`: turn an anatomy-style figure into organ outlines and inner strokes (the idea behind Phase 5 figure tracing) |
+| `figure/` | `make_figure.py`: the original schematic digestive-system figure used by the sample lesson, drawn from hand-written control points |
+| `tts/` | narration audio scripts (Edge / Sarvam) |
 
 Voice: the player plays `audio/<lang>/<step>.mp3` when present. Generate them with Sarvam:
 ```bash
