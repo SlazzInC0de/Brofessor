@@ -42,18 +42,20 @@ export class Layout {
   remaining(name: RegionName) { const b = this.box(name); return b.y + b.h - this.cursor[this.resolve(name)]!; }
 
   /** Reserve h pixels in a region. Returns the top-left, or null when it does not fit (caller starts a new page). */
-  take(name: RegionName, h: number, gap = 14): { x: number; y: number; w: number } | null {
+  take(name: RegionName, h: number, gap = 20): { x: number; y: number; w: number } | null {
     const r = this.resolve(name), b = this.box(r), y = this.cursor[r]!;
     if (y + h > b.y + b.h + 1 && y > b.y) return null;
     this.cursor[r] = y + h + gap;
     return { x: b.x, y, w: b.w };
   }
 
-  /** Fit a w×h drawing into the region (scaled down if needed), centred horizontally. */
-  fit(name: RegionName, w: number, h: number, gap = 18): { x: number; y: number; s: number } | null {
+  /** Fit a w×h drawing into the region, centred horizontally: scaled down if it is too big, and up to 1.2x when it is
+   *  small and the region has plenty of room left (a two-box flowchart should not sit tiny in an empty board). */
+  fit(name: RegionName, w: number, h: number, gap = 40): { x: number; y: number; s: number } | null {
     const r = this.resolve(name), b = this.box(r);
     const room = b.y + b.h - this.cursor[r]!;
     let s = Math.min(1, b.w / w);
+    if (s === 1 && w * 1.2 <= b.w && h * 1.2 <= room * 0.45) s = 1.2;
     if (h * s > room) {
       if (this.cursor[r]! > b.y + 1) return null;            // try a fresh page first
       s = Math.min(s, b.h / h);

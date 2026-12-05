@@ -39,7 +39,7 @@ class Scripted(Provider):
     def __init__(self, vision=True, kind="illustration"):
         super().__init__("scripted-1"); self.vision = vision; self.kind = kind; self.seen = []
 
-    async def complete(self, system, messages, max_tokens=4000, images=None):
+    async def complete(self, system, messages, max_tokens=4000, images=None, thinking=None):
         self.seen.append((system[:40], messages[-1]["content"], bool(images)))
         if system == prompts.FIGURE:
             if not self.vision: raise RuntimeError("no vision")

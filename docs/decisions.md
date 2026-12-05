@@ -224,4 +224,13 @@ First real run (Gemini 3.5 Flash-Lite, 10 DSA/TOC topics, `--doubts --judge`): 1
 - **Hinglish run (5 topics):** 100% steps valid first try, doubts 10/10 valid first try with a 2.1 s median, judge 4.8 / 4.8 / 5.0. With an empty limiter queue the first step took 5.1 s and 6.1 s; queued topics took 36-37 s, so time to first step is a free-tier artefact, not model speed. The judge's one flag (BFS should mark visited on dequeue) was itself wrong: the lesson marked on enqueue, which is standard.
 - Thinking is not the cause: 3.5 Flash-Lite already defaults to minimal thinking. On the free tier the 12 requests/minute limiter is part of every latency.
 
-## D-029: (next decision)
+## D-029: Manual review finds what the judge missed (heap lesson)
+Slazz's first manual review (min-heap insertion, which the judge scored 5/5/5) found the board congested. Reading the lesson JSON showed worse:
+- **Wrong answer:** the final heap was `[3,4,8,10,12,5]`; inserting 4 into `[3,5,8,10,12]` gives `[3,5,4,10,12,8]`. Fix: the plan now carries a `worked_example`, the solved example with every intermediate state, written once and checked state by state; every step writer gets it as the answer key. The planning call (one per lesson) uses a higher Gemini 3.x thinking level (`BROFESSOR_PLAN_THINKING=medium`); step calls stay minimal and fast. If a model rejects the setting the call is retried without it.
+- **Drawing on a hidden page:** step 2 began a new page and then inserted into the tree on the previous page, so the student saw no tree at all. The validator now tracks which page each element lives on; generated steps may not refer to (highlight, label, arrow, insert into, erase) anything on an earlier page, and the board state shown to the writer marks such elements. Doubt pointers follow the same rule.
+- **Two arrows on one edge:** an `arrow` drawn over an edge a flowchart or automaton already has is rejected (overlapping labels).
+- **Ambiguous formula:** "i - 1 / 2" as plain text. Rule: any expression with operators is a `formula` action in LaTeX with explicit grouping.
+- **Congestion:** diagrams in a region were stacked 18 px apart and never grew. Now 40 px between diagrams, 20 px between text blocks, and a small diagram may scale up to 1.2x when it uses under half of the room left.
+- Lesson: an LLM judge from the same model family gave 5/5/5 to a lesson with a wrong final answer. Manual review stays part of every benchmark.
+
+## D-030: (next decision)

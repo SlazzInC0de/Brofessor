@@ -31,6 +31,8 @@ RETENTION_DAYS = float(os.getenv("BROFESSOR_RETENTION_DAYS", "7"))
 # Behind one reverse proxy (Render, Fly, nginx): rate-limit by the right-most X-Forwarded-For entry, which the proxy
 # appends itself. Never trust the left-most one: the client can write anything there.
 TRUST_PROXY = os.getenv("BROFESSOR_TRUST_PROXY", "0") in ("1", "true", "on")
+# thinking level for the planning call only (Gemini 3.x): it fixes the worked example every step follows
+PLAN_THINKING = os.getenv("BROFESSOR_PLAN_THINKING", "medium")
 DOUBTS_PER_HOUR = int(os.getenv("BROFESSOR_DOUBT_LIMIT", "60"))
 
 # USD per 1M tokens, for cost estimates in the eval report (set to your model's prices)

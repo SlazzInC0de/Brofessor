@@ -20,6 +20,9 @@ class Registry:
     figures: dict[str, set[str]] = field(default_factory=dict)   # traced figures the lesson may draw: src -> part keys (Phase 5)
     fig_src: dict[str, str] = field(default_factory=dict)        # drawn figure id -> its src
     main_used: int = 0                                           # diagrams in main on the current page (2 = a traced figure)
+    page: int = 0                                                # current board page
+    on_page: dict[str, int] = field(default_factory=dict)        # element id -> page it was drawn on
+    edges: set[tuple[str, str, str]] = field(default_factory=set)  # (diagram id, from, to) drawn by flowcharts / automata
 
     def describe(self) -> str:
         if not self.parts:
@@ -33,6 +36,8 @@ class Registry:
                 out.append(f"{k} (parts: {', '.join(shown)}{' ...' if len(v) > 24 else ''})")
             else:
                 out.append(k)
+            if self.on_page.get(k, self.page) < self.page:
+                out[-1] += " [earlier page: not visible, do not refer to it]"
         return "; ".join(out)
 
 
@@ -47,6 +52,16 @@ def _ref_ok(reg: Registry, ref) -> str | None:
         return f'reference "{ref}": "{eid}" has no part "{part}" (known parts: {known})'
     if part and eid in reg.any_part and not re.fullmatch(r"v\d+", part):
         return f'reference "{ref}": turtle parts are v0, v1, ...'
+    return None
+
+
+def _visible(reg: Registry, ref) -> str | None:
+    """Generated lessons may only point at what the student can see: the board shows one page at a time."""
+    if isinstance(ref, (list, tuple)): return None
+    eid = ref.split(".")[0]
+    if reg.on_page.get(eid, reg.page) < reg.page:
+        return (f'reference "{ref}": "{eid}" is on an earlier page, which the student cannot see now. '
+                f'Draw it again on this page (with a new id) and refer to the new one')
     return None
 
 
@@ -72,9 +87,17 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
             if new_id in reg.parts:
                 errs.append(f'{where}: id "{new_id}" is already used')
         t = a.type
+        if generated:                                            # only what is on the visible page
+            for r in [getattr(a, "from_", None), getattr(a, "to", None), getattr(a, "points_to", None),
+                      a.target if t in ("label", "highlight", "erase", "tree_add") else None,
+                      a.figure if t == "figure_part" else None]:
+                if r is not None and (e := _visible(reg, r)): errs.append(f"{where}: {e}")
         if t in ("arrow",):
             for r in (a.from_, a.to):
                 if (e := _ref_ok(reg, r)): errs.append(f"{where}: {e}")
+            fa, ta = (a.from_.partition(".") if isinstance(a.from_, str) else ("", "", "")), (a.to.partition(".") if isinstance(a.to, str) else ("", "", ""))
+            if generated and fa[0] == ta[0] and (fa[0], fa[2], ta[2]) in reg.edges:
+                errs.append(f'{where}: "{fa[0]}" already draws an edge {fa[2]} -> {ta[2]}; label or highlight that edge instead of drawing a second arrow over it')
         elif t in ("label", "highlight"):
             if (e := _ref_ok(reg, a.target)): errs.append(f"{where}: {e}")
         elif t == "note_block":
@@ -82,7 +105,7 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
             if a.id: reg.parts[a.id] = {"title"}
         elif t == "erase":
             if a.target not in reg.parts: errs.append(f'{where}: cannot erase "{a.target}", it does not exist')
-            else: reg.parts.pop(a.target); reg.any_part.discard(a.target); reg.fig_src.pop(a.target, None)
+            else: reg.parts.pop(a.target); reg.any_part.discard(a.target); reg.fig_src.pop(a.target, None); reg.on_page.pop(a.target, None)
         elif t in ("write", "bullet", "side_note", "formula"):
             if a.id: reg.parts[a.id] = set()
         elif t == "tree":
@@ -117,6 +140,7 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
                 if e.from_ not in ids or e.to not in ids: errs.append(f'{where}: edge {e.from_} -> {e.to} uses an unknown node id')
             if len(ids) > 12: errs.append(f"{where}: more than 12 nodes do not fit; simplify")
             reg.parts[a.id] = set(ids)
+            reg.edges |= {(a.id, e.from_, e.to) for e in a.edges}
         elif t == "automaton":
             st = set(a.states)
             if a.start not in st: errs.append(f'{where}: start state "{a.start}" is not in states')
@@ -126,6 +150,7 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
                 if tr.from_ not in st or tr.to not in st: errs.append(f"{where}: transition {tr.from_} -> {tr.to} uses an unknown state")
             if len(st) > 8: errs.append(f"{where}: more than 8 states do not fit")
             reg.parts[a.id] = st | {f"{tr.from_}>{tr.to}" for tr in a.transitions}
+            reg.edges |= {(a.id, tr.from_, tr.to) for tr in a.transitions}
         elif t == "turtle":
             if not re.search(r"\b(fd|forward|bk|back)\b", a.program, re.I): errs.append(f"{where}: turtle program never moves (use fd/forward)")
             reg.parts[a.id] = set(); reg.any_part.add(a.id)
@@ -148,7 +173,10 @@ def check_step(step: Step, reg: Registry, layout: str, generated: bool = True) -
                     errs.append(f'{where}: part "{a.part}" is already drawn; highlight or label "{a.figure}.{a.part}" instead')
                 else: reg.parts[a.figure].add(a.part)
         elif t == "new_page":
-            reg.main_used = 0   # references to earlier pages stay valid
+            reg.main_used = 0
+            reg.page += 1        # earlier pages are hidden: generated steps must not refer to them (see _visible)
+        for k in reg.parts:      # remember where each element lives
+            reg.on_page.setdefault(k, reg.page)
     if not step.narration.en.strip():
         errs.append(f"step {step.id}: narration.en is empty")
     if len(step.actions) > 9:

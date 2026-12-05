@@ -66,7 +66,8 @@ class Provider:
     def __init__(self, model: str):
         self.model = model
 
-    async def complete(self, system: str, messages: list[Message], max_tokens: int = 4000, images: list[Image] | None = None) -> Completion:
+    async def complete(self, system: str, messages: list[Message], max_tokens: int = 4000, images: list[Image] | None = None,
+                       thinking: str | None = None) -> Completion:
         raise NotImplementedError
 
     async def _post(self, url: str, headers: dict, body: dict) -> dict:
@@ -98,7 +99,7 @@ class Provider:
 class OpenAICompatProvider(Provider):
     name = "openai"
 
-    async def complete(self, system, messages, max_tokens=4000, images=None):
+    async def complete(self, system, messages, max_tokens=4000, images=None, thinking=None):
         key = os.getenv("OPENAI_API_KEY", "")
         base = config.OPENAI_BASE_URL.rstrip("/")
         if not key and "localhost" not in base: raise ProviderError("OPENAI_API_KEY is not set")
@@ -117,17 +118,25 @@ class OpenAICompatProvider(Provider):
 class GeminiProvider(Provider):
     name = "gemini"
 
-    async def complete(self, system, messages, max_tokens=4000, images=None):
+    async def complete(self, system, messages, max_tokens=4000, images=None, thinking=None):
         key = os.getenv("GEMINI_API_KEY")
         if not key: raise ProviderError("GEMINI_API_KEY is not set")
         t = time.perf_counter()
         contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]} for m in messages]
         for mime, b in images or []:
             contents[-1]["parts"].append({"inline_data": {"mime_type": mime, "data": base64.b64encode(b).decode()}})
-        j = await self._post(f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
-                             {"x-goog-api-key": key, "content-type": "application/json"},
-                             {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
-                              "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": max_tokens}})
+        gen = {"responseMimeType": "application/json", "maxOutputTokens": max_tokens}
+        # Gemini 3.x thinking levels (MINIMAL/LOW/MEDIUM/HIGH): more for the one call that must get the worked example right
+        if thinking and self.model.startswith("gemini-3"):
+            gen["thinkingConfig"] = {"thinkingLevel": thinking.upper()}
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        hdr = {"x-goog-api-key": key, "content-type": "application/json"}
+        body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents, "generationConfig": gen}
+        try:
+            j = await self._post(url, hdr, body)
+        except ProviderError as e:
+            if "thinkingConfig" not in gen or "400" not in str(e): raise
+            gen.pop("thinkingConfig"); j = await self._post(url, hdr, body)      # model without thinking levels
         try:
             text = "".join(p.get("text", "") for p in j["candidates"][0]["content"]["parts"])
         except (KeyError, IndexError):
@@ -148,7 +157,7 @@ class ReplayProvider(Provider):
         self.responses = responses
         self.calls: list[tuple[str, list[Message]]] = []
 
-    async def complete(self, system, messages, max_tokens=4000, images=None):
+    async def complete(self, system, messages, max_tokens=4000, images=None, thinking=None):
         if len(self.calls) >= len(self.responses):
             raise ProviderError("replay: ran out of recorded responses")
         self.calls.append((system, messages))

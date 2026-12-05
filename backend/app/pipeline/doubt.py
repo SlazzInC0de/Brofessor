@@ -18,7 +18,7 @@ from app import config
 from app.dsl.schema import Step, dump
 from app.llm import prompts
 from app.llm.provider import Provider, parse_json
-from app.pipeline.validate import Registry, check_step, _ref_ok
+from app.pipeline.validate import Registry, check_step, _ref_ok, _visible
 
 MAX_SHEET_ACTIONS = 6
 
@@ -69,7 +69,7 @@ def board_registry(lesson: dict, upto: int) -> tuple[Registry, list[Step]]:
 def _check(reply: DoubtReply, reg: Registry) -> tuple[list[str], Step | None]:
     errs: list[str] = []
     if reply.point_at:
-        e = _ref_ok(reg, reply.point_at)
+        e = _ref_ok(reg, reply.point_at) or _visible(reg, reply.point_at)
         if e: errs.append(f"point_at: {e}")
     if len(reply.sheet) > MAX_SHEET_ACTIONS:
         errs.append(f"sheet: at most {MAX_SHEET_ACTIONS} actions (got {len(reply.sheet)})")
@@ -87,7 +87,7 @@ def _check(reply: DoubtReply, reg: Registry) -> tuple[list[str], Step | None]:
 
 def _salvage(reply: DoubtReply, reg: Registry) -> tuple[DoubtReply, int]:
     """Keep the answer; drop a bad pointer and every sheet action that does not validate on its own."""
-    point = reply.point_at if reply.point_at and not _ref_ok(reg, reply.point_at) else None
+    point = reply.point_at if reply.point_at and not (_ref_ok(reg, reply.point_at) or _visible(reg, reply.point_at)) else None
     kept, dropped, trial = [], 0, Registry()
     for a in reply.sheet[:MAX_SHEET_ACTIONS]:
         if not isinstance(a, dict) or a.get("type") in ("new_page", "traced_figure", "figure_part"):
@@ -108,7 +108,7 @@ async def answer_doubt(provider: Provider, lesson: dict, step_index: int, questi
                       focus: str | None = None) -> DoubtResult:
     step_index = max(0, min(step_index, len(lesson.get("steps", [])) - 1))
     reg, steps = board_registry(lesson, step_index)
-    if focus and _ref_ok(reg, focus): focus = None          # point-and-ask: only something actually on the board
+    if focus and (_ref_ok(reg, focus) or _visible(reg, focus)): focus = None          # point-and-ask: only something actually on the board
     said = "\n".join(f"{i + 1}. {s.title}: {s.narration.en}" for i, s in enumerate(steps))
     user = prompts.doubt_user(lesson.get("title", ""), lesson.get("subject") or "", said, reg.describe(),
                               steps[-1].title if steps else "", [t.model_dump() for t in history], question, focus)

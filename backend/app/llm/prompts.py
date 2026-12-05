@@ -29,10 +29,14 @@ Return ONLY a JSON object:
   "title": "Lesson title",
   "subject": "Subject name",
   "teaching_profile": {{"subject_type": "cs|math|physics|chemistry|biology|theory|language", "content_type": "concept|process|derivation|problem_solving|comparison|definitions", "level": "the level"}},
-  "steps": [{{"id": "s0", "title": "Short title", "goal": "What the student learns in this step (1 sentence)", "board": "What to draw or write, naming the templates to use"}}]
+  "steps": [{{"id": "s0", "title": "Short title", "goal": "What the student learns in this step (1 sentence)", "board": "What to draw or write, naming the templates to use"}}],
+  "worked_example": "The full example, solved: the input, then EVERY intermediate state in order, then the final result"
 }}
-Keep "goal" and "board" short: the first step is written only after the plan arrives, so a short plan starts the class sooner.
-For a worked example, fix the concrete values in the plan (e.g. "insert 4 into the heap [1, 3, 5, 8]") so every step uses the same numbers."""
+"worked_example" is the answer key every step follows, so get it right: work it out state by state and check each
+state against the rules (e.g. heap: after every swap the parent is <= its children; sort: the array after each pass).
+Write it compactly, e.g. "gcd(48, 18): 48 mod 18 = 12 -> gcd(18, 12); 18 mod 12 = 6 -> gcd(12, 6);
+12 mod 6 = 0 -> answer 6". Use "" only for a topic with no worked example.
+Keep "goal" and "board" short: the first step is written only after the plan arrives, so a short plan starts the class sooner."""
 
 
 QUIZ = """You write the end-of-class quick check for a whiteboard lesson a student just watched.
@@ -75,6 +79,8 @@ RULES = """Rules for a step:
 - Diagrams: trees <= 15 nodes, arrays <= 12 cells, tables <= 6 rows, flowcharts <= 10 nodes, automata <= 6 states.
 - Use "side" for text and "main" for diagrams. If the main region already has 2 diagrams on this page, start with {"type":"new_page"} before a new big diagram.
 - ids are short, unique, without dots. Never refer to something not yet drawn.
+- Any formula or expression with operators (index formulas, complexities, equations) is a "formula" action in LaTeX with
+  explicit grouping, e.g. \\left\\lfloor \\frac{i-1}{2} \\right\\rfloor, never plain text like "i - 1 / 2".
 - To show the next state of a diagram (array after a swap, automaton with one more state), draw it again as a new diagram. Only trees grow in place (tree_add); there is no automaton_add or array_add.
 - No images, no emojis."""
 
@@ -122,7 +128,7 @@ Outline:
 Write step {spec["id"]} "{spec["title"]}".
 Goal: {spec["goal"]}
 Planned board: {spec.get("board", "")}
-
+{f"Worked example (the answer key: use exactly these values and states, in this order):{chr(10)}{plan['worked_example']}{chr(10)}" if plan.get("worked_example") else ""}
 Already on the board (valid references): {board_state}
 {f"Exact values on the board now (keep every number, key and state consistent with these; never change a value silently):{chr(10)}{contents}{chr(10)}" if contents else ""}Current page: {page_state}
 What the professor said in the last steps:

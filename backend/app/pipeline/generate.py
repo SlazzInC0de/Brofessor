@@ -53,6 +53,7 @@ class Plan(BaseModel):
     teaching_profile: Optional[TeachingProfile] = None
     steps: list[PlanStep] = Field(min_length=3, max_length=10)
     quiz: list[QuizItem] = []
+    worked_example: str = ""                    # every intermediate state of the example, computed once in the plan
 
 
 @dataclass
@@ -113,8 +114,9 @@ def page_state(steps: list[Step]) -> str:
     return f"main region has {diagrams} diagram(s); side region has about {lines} line(s) of ~24 that fit"
 
 
-async def _call(provider: Provider, system: str, messages: list[dict], m: Metrics, stage: str, attempt: int) -> Completion:
-    c = await provider.complete(system, messages)
+async def _call(provider: Provider, system: str, messages: list[dict], m: Metrics, stage: str, attempt: int,
+                thinking: str | None = None) -> Completion:
+    c = await provider.complete(system, messages, thinking=thinking)
     m.calls.append(CallStat(stage, attempt, False, c.input_tokens, c.output_tokens, round(c.latency_s, 3), queued_s=round(c.queued_s, 3)))
     return c
 
@@ -126,7 +128,7 @@ async def make_plan(provider: Provider, topic: str, level: str, m: Metrics, mat:
         content += "\n\n" + prompts.material_context(mat.title, mat.digest, mat.figures, mat.diagrams)
     messages = [{"role": "user", "content": content}]
     for attempt in range(config.MAX_REPAIRS + 1):
-        c = await _call(provider, system, messages, m, "plan", attempt)
+        c = await _call(provider, system, messages, m, "plan", attempt, thinking=config.PLAN_THINKING)
         try:
             plan = Plan.model_validate(parse_json(c.text))
             ids = [s.id for s in plan.steps]
