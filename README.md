@@ -116,6 +116,10 @@ Generates a lesson per topic in `eval/topics.yaml` and reports schema validity (
 | Teaching mistakes flagged by the judge | 2 (heap trace) | 1 (merge-sort split tree) |
 | Time to first step, median (incl. free-tier queueing) | 22.3 s | 19.9 s |
 
+**Hinglish run** (5 topics): steps 100% valid on first try, 10/10 doubts valid on first try (median answer 2.1 s), judge 4.8 / 4.8 / 5.0. Its only flag was wrong: it claimed BFS should mark nodes visited when dequeued, while the lesson correctly marks them when enqueued (the standard way, so no node is queued twice). An LLM judge is a hint, not ground truth.
+
+**Speed:** when the free-tier queue was empty the first step arrived in **5.1 s and 6.1 s**; the ~20-37 s medians come from the eval itself filling Gemini's free limit of 12 requests per minute (each topic also runs a quiz, a judge and two doubts). A single student, or a paid key, sees the 5-6 s.
+
 What changed between the runs: the two mistakes behind every repair are fixed in code, the step writer sees the exact values already on the board (the judge's complaints were values drifting between steps), and the quiz is written after the lesson. The judge is the same model family, so the manual review in `review.md` is still the real test. Details: [D-028](docs/decisions.md).
 
 ## 📁 Folder structure
