@@ -16,6 +16,7 @@ from app.llm import prompts
 from app.llm.provider import Provider, parse_json
 from app.material.extract import Material, mdir, digest
 from app.material import trace as tracer
+from app.material import figclass
 
 MAX_VISION = 6
 
@@ -52,7 +53,27 @@ def key_of(name: str, used: set[str]) -> str:
 
 
 def _cache_name(provider: Provider) -> str:
-    return "analysis-" + hashlib.sha1(f"v2|{provider.name}|{provider.model}".encode()).hexdigest()[:8] + ".json"
+    clf = figclass.get()
+    tag = f"v3|{provider.name}|{provider.model}|figclass={clf.version if clf else 'off'}"
+    return "analysis-" + hashlib.sha1(tag.encode()).hexdigest()[:8] + ".json"
+
+
+def choose_figures(m: Material, notes: list[str]) -> tuple[list, dict]:
+    """Figures that get a vision call, and each figure's predicted type. Without the classifier: page order."""
+    figs = list(m.figures)
+    clf = figclass.get()
+    if not clf or not figs: return figs[:MAX_VISION], {}
+    d = mdir(m.id)
+    try:
+        preds = clf.predict([str(d / "figures" / f.file) for f in figs])
+    except Exception as e:
+        notes.append(f"figure classifier failed, using page order ({type(e).__name__})"); return figs[:MAX_VISION], {}
+    chosen, skipped = figclass.plan(figs, preds, MAX_VISION, clf.threshold)
+    types = {f.id: {"type": p["label"], "p": round(p["p"][p["label"]], 3)} for f, p in zip(figs, preds)}
+    if skipped:
+        notes.append(f"figure classifier: {len(skipped)} of {len(figs)} figure(s) not drawable "
+                     f"({', '.join(sorted({types[f.id]['type'] for f in skipped}))}), no vision call")
+    return chosen, types
 
 
 def _png_for_vision(path: str) -> bytes:
@@ -131,14 +152,16 @@ async def analyze(provider: Provider, m: Material, refresh: bool = False) -> dic
     async def one(fig):
         async with slots: return await describe_and_trace(provider, m, fig, notes)
 
+    chosen, types = await asyncio.to_thread(choose_figures, m, notes)
     text_task = analyze_text(provider, m, notes)
-    results = await asyncio.gather(text_task, *[one(f) for f in m.figures[:MAX_VISION]])
+    results = await asyncio.gather(text_task, *[one(f) for f in chosen])
     a: Analysis = results[0]
     figures = [f for f in results[1:] if f and f["kind"] == "illustration"]
     diagrams = [f for f in results[1:] if f and f["kind"] == "diagram"]
     out = {"id": m.id, "name": m.name, "kind": m.kind, "pages": len(m.pages), "title": a.title, "subject": a.subject,
            "summary": a.summary, "teaching_profile": a.teaching_profile.model_dump(exclude_none=True),
            "topics": [t.model_dump() for t in a.topics], "figures": figures, "diagrams": diagrams, "figures_found": len(m.figures),
+           "figure_types": types, "vision_calls": len(chosen),
            "notes": notes, "model": provider.model}
     cache.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
     return out
