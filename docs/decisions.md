@@ -233,4 +233,12 @@ Slazz's first manual review (min-heap insertion, which the judge scored 5/5/5) f
 - **Congestion:** diagrams in a region were stacked 18 px apart and never grew. Now 40 px between diagrams, 20 px between text blocks, and a small diagram may scale up to 1.2x when it uses under half of the room left.
 - Lesson: an LLM judge from the same model family gave 5/5/5 to a lesson with a wrong final answer. Manual review stays part of every benchmark.
 
-## D-030: (next decision)
+## D-030: A figure classifier in front of the vision model
+Every candidate figure used to cost a vision call, taken in page order and capped at 6 per upload (`MAX_VISION`). A semester of real lecture files shows why that wastes the budget: of the candidate figures the extractor finds, many are pages of text, code screenshots, plots, photos and logos, all of which the vision prompt then answers with "skip".
+- **What:** a MobileNetV3-Large fine-tuned on six classes that mirror the vision prompt's decision (diagram, illustration | plot, photo, text, decor), exported to ONNX (CPU, onnxruntime) and run on every candidate before analysis. Confident non-drawables get no vision call; the rest are ranked by p(diagram) + p(illustration), so the 6 calls go to the best candidates, not the first ones.
+- **Safety first:** a figure is skipped only above a confidence threshold chosen on validation so that at least 97% of drawable figures still reach the vision model. Missing model, missing onnxruntime or `BROFESSOR_FIGCLASS=off`: analysis runs exactly as before.
+- **Data:** ground truth is hand labels on figures extracted by the app's own extractor from lecture PDFs/PPTX (dedup by dHash), split by file so test decks are unseen. ACL-Fig (scientific paper figures) adds training variety; a model trained on it alone is reported too, to show the domain gap between papers and slides.
+- **Baselines:** today's rule (send everything) and logistic regression on hand-crafted image features (colour, edges, straight lines, entropy).
+- **Train and serve share one preprocessing function** (`figclass.letterbox`: pad to square on white, never stretch), and export checks PyTorch vs ONNX on real figures.
+
+## D-031: (next decision)

@@ -1,5 +1,5 @@
 """
-Figure-type classifier (Phase 8, D-024): a small CNN that labels every candidate figure before any vision-LLM call.
+Figure-type classifier (D-030): a small CNN that labels every candidate figure before any vision-LLM call.
 
 Why: extract.py keeps any image big enough to be a figure, and each one used to cost a vision call (capped at
 MAX_VISION, taken in page order). Logos, photos, plots and screenshots of text burnt that budget while real

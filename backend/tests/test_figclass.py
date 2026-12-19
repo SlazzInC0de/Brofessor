@@ -1,4 +1,4 @@
-"""Phase 8: the figure-type classifier that decides which figures get a vision call (D-024)."""
+"""Phase 8: the figure-type classifier that decides which figures get a vision call (D-030)."""
 import json
 from pathlib import Path
 import cv2

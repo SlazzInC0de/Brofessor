@@ -67,6 +67,7 @@ Stop the class at any moment (press **D**) and type your doubt, or **click any p
 ```
 Input (topic / PDF / PPT / notes)
   -> Content Extractor              -> pages of text + candidate figures
+  -> Figure classifier (CNN, ONNX)  -> skip text / plots / photos / logos, rank the rest
   -> Material Analyzer (LLM)        -> Teaching Profile + topics
   -> Figure reader (vision LLM)     -> part names + boxes -> Tracer (OpenCV) -> strokes
   -> Lesson Planner (LLM)
@@ -134,6 +135,7 @@ Brofessor/
   frontend/      Next.js player + board engine + Board DSL v1 (Phase 1-2)
   backend/       FastAPI: LLM lesson generation pipeline, SSE streaming (Phase 3), material upload + figure tracing (Phase 5)
   eval/          Eval harness: topic set + metrics report
+  ml/            Figure classifier: data collection, labelling tool, training, evaluation, ONNX export
   playground/    Early experiments: figure tracing, TTS scripts, the original schematic figure
   docs/
     log.md         Daily log
