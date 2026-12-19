@@ -20,3 +20,8 @@ audio_cache/
 # Phase 3: generated lessons cache and offline (replay) eval runs
 backend/data/
 eval/results/*replay*/
+
+# figure classifier: datasets and weights stay local; results/ and the exported model are committed
+ml/data/
+ml/runs/
+ml/results/*/errors.html

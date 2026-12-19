@@ -1,0 +1,109 @@
+{
+  "test_figures": 300,
+  "test_decks": 53,
+  "test_classes": {
+    "diagram": 87,
+    "illustration": 2,
+    "plot": 45,
+    "photo": 12,
+    "text": 137,
+    "decor": 17
+  },
+  "runs": {
+    "final": {
+      "accuracy": 0.8233333333333334,
+      "macro_f1": 0.5565722995390514,
+      "gate": {
+        "threshold": 0.73,
+        "figures": 300,
+        "drawable": 89,
+        "drawable_recall": 0.9662921348314607,
+        "vision_calls_saved": 0.5433333333333333,
+        "precision_of_sent": 0.6277372262773723,
+        "budget": {
+          "per_deck": 6,
+          "decks": 53,
+          "drawable_in_decks": 89,
+          "reached_page_order": 82,
+          "reached_ranked": 85,
+          "calls_page_order": 279,
+          "calls_ranked": 135
+        }
+      }
+    },
+    "aclfig-only": {
+      "accuracy": 0.7766666666666666,
+      "macro_f1": 0.5085838342424335,
+      "gate": {
+        "threshold": 0.5,
+        "figures": 300,
+        "drawable": 89,
+        "drawable_recall": 0.898876404494382,
+        "vision_calls_saved": 0.5866666666666667,
+        "precision_of_sent": 0.6451612903225806,
+        "budget": {
+          "per_deck": 6,
+          "decks": 53,
+          "drawable_in_decks": 89,
+          "reached_page_order": 82,
+          "reached_ranked": 79,
+          "calls_page_order": 279,
+          "calls_ranked": 121
+        }
+      }
+    }
+  },
+  "baselines": {
+    "send_everything": {
+      "drawable_recall": 1.0,
+      "vision_calls_saved": 0.0,
+      "precision_of_sent": 0.2966666666666667
+    },
+    "logreg_features": {
+      "accuracy": 0.43,
+      "macro_f1": 0.34444708902152316,
+      "per_class": {
+        "diagram": {
+          "precision": 0.26229508196721313,
+          "recall": 0.1839080459770115,
+          "f1": 0.21621621621621623,
+          "support": 87
+        },
+        "illustration": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 2
+        },
+        "plot": {
+          "precision": 0.2987012987012987,
+          "recall": 0.5111111111111111,
+          "f1": 0.3770491803278688,
+          "support": 45
+        },
+        "photo": {
+          "precision": 0.6363636363636364,
+          "recall": 0.5833333333333334,
+          "f1": 0.6086956521739131,
+          "support": 12
+        },
+        "text": {
+          "precision": 0.8210526315789474,
+          "recall": 0.5693430656934306,
+          "f1": 0.6724137931034483,
+          "support": 137
+        },
+        "decor": {
+          "precision": 0.14285714285714285,
+          "recall": 0.29411764705882354,
+          "f1": 0.19230769230769232,
+          "support": 17
+        }
+      }
+    }
+  },
+  "onnx": {
+    "ms_per_figure_cpu": 2.4613079999107867,
+    "model_mb": 16.828873
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "run": "aclfig-only",
+  "accuracy": 0.7766666666666666,
+  "macro_f1": 0.5085838342424335,
+  "per_class": {
+    "diagram": {
+      "precision": 0.6551724137931034,
+      "recall": 0.8735632183908046,
+      "f1": 0.7487684729064039,
+      "support": 87
+    },
+    "illustration": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 2
+    },
+    "plot": {
+      "precision": 0.8113207547169812,
+      "recall": 0.9555555555555556,
+      "f1": 0.8775510204081632,
+      "support": 45
+    },
+    "photo": {
+      "precision": 0.6666666666666666,
+      "recall": 0.5,
+      "f1": 0.5714285714285714,
+      "support": 12
+    },
+    "text": {
+      "precision": 0.9310344827586207,
+      "recall": 0.7883211678832117,
+      "f1": 0.8537549407114624,
+      "support": 137
+    },
+    "decor": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 17
+    }
+  },
+  "gate": {
+    "threshold": 0.5,
+    "figures": 300,
+    "drawable": 89,
+    "drawable_recall": 0.898876404494382,
+    "vision_calls_saved": 0.5866666666666667,
+    "precision_of_sent": 0.6451612903225806,
+    "budget": {
+      "per_deck": 6,
+      "decks": 53,
+      "drawable_in_decks": 89,
+      "reached_page_order": 82,
+      "reached_ranked": 79,
+      "calls_page_order": 279,
+      "calls_ranked": 121
+    }
+  },
+  "meta": {
+    "name": "aclfig-only",
+    "classes": [
+      "diagram",
+      "illustration",
+      "plot",
+      "photo",
+      "text",
+      "decor"
+    ],
+    "size": 224,
+    "best_epoch": 8,
+    "val_macro_f1": 0.9964092325893569,
+    "threshold": 0.5,
+    "val_drawable_recall": 0.9917695473251029,
+    "val_skipped": 0.5159362549800797,
+    "train_size": 2840,
+    "val_size": 502,
+    "train_classes": {
+      "plot": 697,
+      "text": 513,
+      "diagram": 1292,
+      "illustration": 85,
+      "photo": 212,
+      "decor": 41
+    },
+    "data": {
+      "aclfig": true,
+      "slides": false
+    },
+    "args": {
+      "name": "aclfig-only",
+      "no_slides": true,
+      "no_acl": false,
+      "epochs": 15,
+      "batch": 48,
+      "lr": 0.0005,
+      "slide_weight": 3.0,
+      "workers": 4,
+      "seed": 0,
+      "scratch": false
+    }
+  }
+}
