@@ -1,0 +1,16 @@
+{
+  "classes": [
+    "diagram",
+    "illustration",
+    "plot",
+    "photo",
+    "text",
+    "decor"
+  ],
+  "size": 224,
+  "threshold": 0.73,
+  "version": "3a6ac47650",
+  "run": "final",
+  "arch": "mobilenet_v3_large",
+  "val_macro_f1": 0.9476
+}

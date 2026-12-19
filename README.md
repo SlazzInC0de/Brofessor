@@ -129,6 +129,17 @@ Generates a lesson per topic in `eval/topics.yaml` and reports schema validity (
 
 What changed between the runs: the two mistakes behind every repair are fixed in code, the step writer sees the exact values already on the board (the judge's complaints were values drifting between steps), and the quiz is written after the lesson. The judge is the same model family, so the manual review in `review.md` is still the real test. Details: [D-028](docs/decisions.md).
 
+**Figure classifier** (before any vision call; full numbers in [ml/README.md](ml/README.md#results)). Tested on 300 figures from 53 lecture decks the model never saw:
+
+| | Accuracy | Vision calls (53 decks, 6 per deck max) | Drawable figures that reach the vision model |
+|---|---|---|---|
+| Before: send figures in page order | - | 279 | 82 of 89 |
+| **MobileNetV3, ACL-Fig + lecture figures** | **82.3%** | **135 (-52%)** | **85 of 89** |
+| Same model, ACL-Fig only | 77.7% | 121 | 79 of 89 |
+| Logistic regression on image features | 43% (macro-F1 0.34) | - | - |
+
+Half the vision calls, and slightly more drawable figures redrawn, because the budget now goes to the best candidates instead of the first ones. 2.5 ms per figure on CPU (ONNX, 16.8 MB).
+
 ## 📁 Folder structure
 ```
 Brofessor/
