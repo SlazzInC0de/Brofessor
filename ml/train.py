@@ -16,6 +16,31 @@ import numpy as np
 from common import CLASSES, SEND, RUNS, acl_items, slide_items, build_model, device, figclass
 
 
+class FigDataset:
+    """Module level (not inside main) so DataLoader workers can pickle it on Windows."""
+
+    def __init__(self, items: list[dict], train: bool):
+        import torch
+        from torchvision.transforms import v2 as T
+        self.items, self.train = items, train
+        self.aug = T.Compose([T.RandomAffine(degrees=3, translate=(0.03, 0.03), scale=(0.9, 1.05), fill=255),
+                              T.ColorJitter(0.25, 0.25, 0.25, 0.02), T.RandomGrayscale(0.1)])
+        self.mean = torch.tensor(figclass.MEAN).view(3, 1, 1)
+        self.std = torch.tensor(figclass.STD).view(3, 1, 1)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+    def __getitem__(self, i):
+        import cv2, torch
+        it = self.items[i]
+        img = cv2.imread(it["path"], cv2.IMREAD_UNCHANGED)
+        if img is None: img = np.full((32, 32, 3), 255, np.uint8)
+        x = torch.from_numpy(figclass.letterbox(img)).permute(2, 0, 1)      # uint8 3xHxW, same pixels as serving
+        if self.train: x = self.aug(x)
+        return (x.float() / 255 - self.mean) / self.std, CLASSES.index(it["label"])
+
+
 def macro_f1(y, p) -> float:
     from sklearn.metrics import f1_score
     return float(f1_score(y, p, labels=list(range(len(CLASSES))), average="macro", zero_division=0))
@@ -49,9 +74,8 @@ def main() -> None:
     ap.add_argument("--scratch", action="store_true", help="random init instead of ImageNet weights (smoke tests only)")
     a = ap.parse_args()
 
-    import torch, torch.nn as nn, cv2
-    from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
-    from torchvision.transforms import v2 as T
+    import torch, torch.nn as nn
+    from torch.utils.data import DataLoader, WeightedRandomSampler
 
     random.seed(a.seed); np.random.seed(a.seed); torch.manual_seed(a.seed)
     pool = ([] if a.no_acl else acl_items()) + ([] if a.no_slides else [s for s in slide_items() if s["split"] == "train"])
@@ -65,27 +89,11 @@ def main() -> None:
         val += its[:k]; train += its[k:]
     print(f"train {len(train)}  val {len(val)}  classes {dict(Counter(i['label'] for i in train))}")
 
-    aug = T.Compose([T.RandomAffine(degrees=3, translate=(0.03, 0.03), scale=(0.9, 1.05), fill=255),
-                     T.ColorJitter(0.25, 0.25, 0.25, 0.02), T.RandomGrayscale(0.1)])
-    mean, std = torch.tensor(figclass.MEAN).view(3, 1, 1), torch.tensor(figclass.STD).view(3, 1, 1)
-
-    class Figs(Dataset):
-        def __init__(self, items, train): self.items, self.train = items, train
-        def __len__(self): return len(self.items)
-
-        def __getitem__(self, i):
-            it = self.items[i]
-            img = cv2.imread(it["path"], cv2.IMREAD_UNCHANGED)
-            if img is None: img = np.full((32, 32, 3), 255, np.uint8)
-            x = torch.from_numpy(figclass.letterbox(img)).permute(2, 0, 1)      # uint8 3xHxW, same as serving
-            if self.train: x = aug(x)
-            return (x.float() / 255 - mean) / std, CLASSES.index(it["label"])
-
     counts = Counter(i["label"] for i in train)
     weights = [(1.0 / counts[i["label"]]) * (a.slide_weight if i["domain"] == "slides" else 1.0) for i in train]
     sampler = WeightedRandomSampler(weights, num_samples=len(train), replacement=True)
-    dl = DataLoader(Figs(train, True), batch_size=a.batch, sampler=sampler, num_workers=a.workers, persistent_workers=a.workers > 0)
-    vl = DataLoader(Figs(val, False), batch_size=a.batch, num_workers=a.workers)
+    dl = DataLoader(FigDataset(train, True), batch_size=a.batch, sampler=sampler, num_workers=a.workers, persistent_workers=a.workers > 0)
+    vl = DataLoader(FigDataset(val, False), batch_size=a.batch, num_workers=a.workers)
 
     dev = device(); print("device:", dev, torch.cuda.get_device_name(0) if dev == "cuda" else "")
     model = build_model(pretrained=not a.scratch).to(dev)
