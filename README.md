@@ -17,6 +17,8 @@
 ![Status](https://img.shields.io/badge/status-beta-f59e0b)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0f172a)](LICENSE)
 
+**[▶ Try it live](https://brofessor-kappa.vercel.app)** <sub>(free-tier API: the first lesson after a quiet spell can take about a minute to start)</sub>
+
 <img src="docs/assets/demo.gif" width="860" alt="Brofessor drawing a binary search tree, pausing for a typed doubt, circling the node on the board and resuming">
 
 **99%** of generated steps valid on the first try · **20/20** mid-class doubts answered · first step on the board in **5-6 s** · every diagram drawn stroke by stroke, never pasted<br>
