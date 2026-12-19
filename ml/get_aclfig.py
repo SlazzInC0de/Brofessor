@@ -9,6 +9,7 @@ Writes ml/data/aclfig/images/<id>.png and ml/data/aclfig/manifest.csv.
 """
 from __future__ import annotations
 from collections import Counter
+import cv2
 import numpy as np
 from common import ACL, write_csv
 
@@ -38,8 +39,9 @@ def main() -> None:
     for split in ds:
         d = ds[split]
         img_col = next(c for c, f in d.features.items() if isinstance(f, HFImage))
-        lab_col = next((c for c, f in d.features.items() if isinstance(f, ClassLabel)), None) or \
-            next(c for c in d.column_names if c != img_col and "label" in c.lower())
+        lab_col = (next((c for c, f in d.features.items() if isinstance(f, ClassLabel)), None)
+                   or next((c for c in d.column_names if c != img_col and any(k in c.lower() for k in ("label", "class", "category", "type"))), None))
+        if lab_col is None: raise SystemExit(f"No label column in {d.features}; tell Claude what this prints")
         names = d.features[lab_col].names if isinstance(d.features[lab_col], ClassLabel) else None
         print(f"{split}: {len(d)} rows, image='{img_col}', label='{lab_col}'")
         for ex in d:
@@ -51,7 +53,6 @@ def main() -> None:
             img = ex[img_col].convert("RGB")
             if min(img.size) < 32: dropped[name] += 1; continue
             fid = f"a{len(rows) + 1:05d}"
-            import cv2
             cv2.imwrite(str(ACL / "images" / f"{fid}.png"), cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR))
             rows.append({"id": fid, "label": cls, "orig_label": name})
     write_csv(ACL / "manifest.csv", rows, ["id", "label", "orig_label"])
