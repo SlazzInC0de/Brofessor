@@ -19,8 +19,8 @@ drawable figures still reach the vision model); the rest are ranked by p(diagram
 ## Data
 - **Lecture figures (ground truth):** every candidate figure `backend/app/material/extract.py` finds in a semester of
   lecture PDFs and PPTX files, near-duplicates removed by dHash: 2,131 figures from 99 files. 600 of them are
-  labelled (300 test, 300 train): labels proposed with AI assistance, then reviewed by hand in `review.py`
-  (21 corrected). `label.py` is the one-key-per-figure tool for labelling from scratch.
+  labelled (300 test, 300 train): labels proposed with AI assistance, then reviewed and corrected by hand in
+  `review.py`. `label.py` is the one-key-per-figure tool for labelling from scratch.
   Split **by file**: 4 in 10 files are test-only, so the test score is on decks the model never saw.
 - **ACL-Fig** ([citeseerx/ACL-fig](https://huggingface.co/datasets/citeseerx/ACL-fig), 1,671 labelled figures from
   papers, CC BY-NC 4.0; 3,342 figures across its splits), mapped onto the six classes, adds variety to training.
