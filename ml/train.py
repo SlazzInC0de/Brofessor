@@ -89,6 +89,9 @@ def main() -> None:
 
     dev = device(); print("device:", dev, torch.cuda.get_device_name(0) if dev == "cuda" else "")
     model = build_model(pretrained=not a.scratch).to(dev)
+    if a.scratch:                       # torchvision's MobileNetV3 BN momentum (0.01) is tuned for long ImageNet runs
+        for mod in model.modules():
+            if isinstance(mod, nn.BatchNorm2d): mod.momentum = 0.1
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * len(dl), pct_start=0.15)
     loss_fn = nn.CrossEntropyLoss(label_smoothing=0.05)

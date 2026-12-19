@@ -17,14 +17,14 @@ import argparse, base64, html, json, time
 from collections import defaultdict
 from pathlib import Path
 import numpy as np
-from common import CLASSES, SEND, RESULTS, RUNS, figclass, slide_items, acl_items, load_run, predict_paths, device
+from common import CLASSES, SEND, RESULTS, figclass, slide_items, acl_items, load_run, predict_paths, device
 
 BUDGET = 6
 
 
 def per_class(y, p) -> dict:
     from sklearn.metrics import precision_recall_fscore_support
-    pr, rc, f1, n = precision_recall_fscore_support(y, p, labels=list(range(len(CLASSES))), zero_division=0)
+    pr, rc, f1, n = precision_recall_fscore_support(y, p, labels=list(range(len(CLASSES))), average=None, zero_division=0)
     return {c: {"precision": float(pr[i]), "recall": float(rc[i]), "f1": float(f1[i]), "support": int(n[i])} for i, c in enumerate(CLASSES)}
 
 

@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import cv2
 import numpy as np
-import pytest
 from app.material import figclass
 from app.material.extract import Figure, Material
 

@@ -20,7 +20,7 @@ def features(path: str) -> np.ndarray:
     n_lines, hv = 0, 0
     if lines is not None:
         n_lines = len(lines)
-        for x1, y1, x2, y2 in lines[:, 0]:
+        for x1, y1, x2, y2 in lines.reshape(-1, 4):
             if abs(x1 - x2) <= 2 or abs(y1 - y2) <= 2: hv += 1
     hist = np.bincount(gray.ravel(), minlength=256).astype(np.float64); hist /= hist.sum()
     entropy = -(hist[hist > 0] * np.log2(hist[hist > 0])).sum()

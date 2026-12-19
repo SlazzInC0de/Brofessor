@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse, shutil, tempfile, time
 from pathlib import Path
 import cv2
-import numpy as np
 from common import SLIDES, read_csv, write_csv
 from app.material import extract
 
@@ -34,12 +33,14 @@ def main() -> None:
     ap.add_argument("--src", required=True, help="folder with PDFs / PPTX (searched recursively)")
     ap.add_argument("--per-doc", type=int, default=60, help="at most this many figures per file")
     ap.add_argument("--max-mb", type=int, default=300, help="skip files larger than this")
+    ap.add_argument("--stop-after", type=int, default=0, help="seconds; start no new file after this (resume later)")
     a = ap.parse_args()
 
     extract.MAX_FIGURES, extract.MAX_PAGES = a.per_doc, 5000
     (SLIDES / "images").mkdir(parents=True, exist_ok=True)
     rows = read_csv(SLIDES / "manifest.csv")
-    done = {r["source"] for r in rows}
+    scanned_path = SLIDES / "scanned.txt"                  # every file already read, figures or not
+    done = {r["source"] for r in rows} | set(scanned_path.read_text(encoding="utf-8").splitlines() if scanned_path.is_file() else [])
     seen = [int(r["dhash"]) for r in rows]
     src = Path(a.src)
     files = sorted([p for p in src.rglob("*") if p.suffix.lower() in {".pdf", ".pptx"}], key=lambda p: p.stat().st_size)
@@ -47,6 +48,8 @@ def main() -> None:
     for k, f in enumerate(files, 1):
         rel = str(f.relative_to(src)).replace("\\", "/")
         if rel in done: continue
+        if a.stop_after and time.time() - t0 > a.stop_after:
+            print("stopping early: run again to continue"); break
         if f.stat().st_size > a.max_mb * 1024 * 1024:
             print(f"[{k}/{len(files)}] skip (too big) {rel}"); continue
         m = extract.Material("0" * 12, f.name, extract.KINDS[f.suffix.lower()])
@@ -69,6 +72,7 @@ def main() -> None:
         added += n
         print(f"[{k}/{len(files)}] {n:3d} figures  {rel}")
         write_csv(SLIDES / "manifest.csv", rows, FIELDS)       # save as we go: safe to stop and resume
+        with scanned_path.open("a", encoding="utf-8") as fh: fh.write(rel + "\n")
     print(f"\n{added} new figures ({dupes} near-duplicates dropped), {len(rows)} in total, {time.time() - t0:.0f}s")
 
 
