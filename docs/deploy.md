@@ -32,6 +32,9 @@ Brofessor is two services: a static site (the Next.js export in `frontend/out`) 
 - **Voices:** `edge` uses the free voice service behind Edge's Read Aloud. It is unofficial; for production use Sarvam, ElevenLabs or Gemini TTS (see `backend/README.md`).
 - **Custom domain:** add it to the static site in Render, set `NEXT_PUBLIC_SITE_URL=https://your.domain` on the static site (share previews), and add the domain to `BROFESSOR_CORS` on the API.
 
+## Live deployment
+The public demo runs the API on Render (`brofessor-api`, from `render.yaml`) and the site on Vercel (root directory `frontend`, `NEXT_PUBLIC_API_URL=https://brofessor-api.onrender.com`), with `BROFESSOR_CORS` on the API set to the Vercel URL.
+
 ## Other hosts
 - **Frontend on Vercel:** import the repo, root directory `frontend`, set `NEXT_PUBLIC_API_URL=https://<your-api>`. Add the Vercel URL to the API's `BROFESSOR_CORS`.
 - **Backend anywhere with Python 3.12:** deploy the whole repo (the API needs `frontend/public/lessons`), `pip install -r backend/requirements.txt`, then `uvicorn app.main:app --host 0.0.0.0 --port $PORT` from `backend/`. `/api/health` must say `"samples": true`. Behind exactly one reverse proxy set `BROFESSOR_TRUST_PROXY=1`; otherwise leave it off.
